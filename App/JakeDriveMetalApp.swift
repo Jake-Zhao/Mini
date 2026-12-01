@@ -88,7 +88,7 @@ struct ControlsView: View {
         NavigationStack {
             Form {
                 Section("视频") {
-                    Picker("视频场景", selection: $model.videoScene) { Text("默认").tag("默认"); Text("上海").tag("上海"); Text("欧洲").tag("欧洲") }.pickerStyle(.segmented)
+                    Picker("视频场景", selection: $model.videoScene) { Text("默认").tag("默认"); Text("欧洲").tag("欧洲") }.pickerStyle(.segmented)
                 }
                 Section("实车 · Vgate OBD") {
                     Toggle("实车数据（蓝牙）", isOn: Binding(get: { model.liveEnabled }, set: { model.setLive($0) }))

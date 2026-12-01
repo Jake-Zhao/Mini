@@ -141,7 +141,7 @@ struct VideoCockpitView: View {
     @ObservedObject var model: LabModel
     var openControls: () -> Void
     private var prefix: String {
-        switch model.videoScene { case "上海": return "bg_sh"; case "欧洲": return "bg_eu"; default: return "bg" }
+        switch model.videoScene { case "欧洲": return "bg_eu"; default: return "bg" }
     }
     var body: some View {
         GeometryReader { geo in
@@ -172,6 +172,10 @@ struct VideoCockpitView: View {
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { openControls() }
+        // Single tap cycles the background scene on the driving face
+        // itself (the original app switched backgrounds on the main
+        // screen; the rebuild had buried it in the controls sheet).
+        .onTapGesture(count: 1) { model.videoScene = model.videoScene == "欧洲" ? "默认" : "欧洲" }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("车速 \(model.spokenSpeed)，挡位 \(model.spokenGear)")
     }
