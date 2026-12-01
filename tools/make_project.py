@@ -10,14 +10,14 @@ def obj(text):
 def q(s):return json.dumps(str(s))
 def file(path,typ):return obj('{isa=PBXFileReference;lastKnownFileType='+typ+';path='+q(path)+';sourceTree="<group>";}')
 sources=[];refs=[]
-for p in sorted(list((R/'App').glob('*.swift'))+list((R/'Renderer').glob('*.swift'))+list((R/'Renderer/Shaders').glob('*.metal'))):
+for p in sorted(list((R/'App').glob('*.swift'))):
  f=file(p.relative_to(R),'sourcecode.metal'if p.suffix=='.metal'else'sourcecode.swift');refs.append(f);sources.append(obj('{isa=PBXBuildFile;fileRef='+f+';}'))
-for p in ['Renderer/Shaders/ShaderTypes.h','Renderer/Shaders/SceneCore.inc','App/Info.plist']:
+for p in ['App/Info.plist']:
  refs.append(file(p,'text.plist.xml'if p.endswith('.plist')else'sourcecode.c.h'))
 # A root-level Resources/ makes CFBundle treat this flat iOS app as a
 # legacy bundle, hiding its root Info.plist from codesign and simctl install.
 resource_builds=[]
-for directory in ['Resources/Art','Resources/Config','BundledAssets/Pure','BundledAssets/Video']:
+for directory in ['BundledAssets/Pure','BundledAssets/Video']:
  resource=file(directory,'folder');refs.append(resource)
  resource_builds.append(obj('{isa=PBXBuildFile;fileRef='+resource+';}'))
 asset=file('App/Assets.xcassets','folder.assetcatalog');refs.append(asset);ab=obj('{isa=PBXBuildFile;fileRef='+asset+';}')
@@ -34,7 +34,7 @@ base='CLANG_ENABLE_MODULES=YES;CLANG_ENABLE_OBJC_ARC=YES;IPHONEOS_DEPLOYMENT_TAR
 pd=obj('{isa=XCBuildConfiguration;name=Debug;buildSettings={'+base+'DEBUG_INFORMATION_FORMAT=dwarf;GCC_OPTIMIZATION_LEVEL=0;MTL_ENABLE_DEBUG_INFO=INCLUDE_SOURCE;SWIFT_OPTIMIZATION_LEVEL="-Onone";};}')
 pr=obj('{isa=XCBuildConfiguration;name=Release;buildSettings={'+base+'DEBUG_INFORMATION_FORMAT="dwarf-with-dsym";SWIFT_OPTIMIZATION_LEVEL="-O";SWIFT_COMPILATION_MODE=wholemodule;};}')
 pc=obj('{isa=XCConfigurationList;buildConfigurations=('+pd+','+pr+',);defaultConfigurationIsVisible=0;defaultConfigurationName=Release;}')
-targetsettings='CODE_SIGN_STYLE=Automatic;DEVELOPMENT_TEAM="";PRODUCT_BUNDLE_IDENTIFIER=com.jake.drivemetal;PRODUCT_NAME="$(TARGET_NAME)";INFOPLIST_FILE=App/Info.plist;GENERATE_INFOPLIST_FILE=NO;TARGETED_DEVICE_FAMILY=1;SUPPORTED_PLATFORMS="iphoneos iphonesimulator";SUPPORTS_MACCATALYST=NO;SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD=NO;SWIFT_STRICT_CONCURRENCY=minimal;HEADER_SEARCH_PATHS="$(SRCROOT)/Renderer/Shaders";ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon;LD_RUNPATH_SEARCH_PATHS="$(inherited) @executable_path/Frameworks";'
+targetsettings='CODE_SIGN_STYLE=Automatic;DEVELOPMENT_TEAM="";PRODUCT_BUNDLE_IDENTIFIER=com.jake.drivemetal;PRODUCT_NAME="$(TARGET_NAME)";INFOPLIST_FILE=App/Info.plist;GENERATE_INFOPLIST_FILE=NO;TARGETED_DEVICE_FAMILY=1;SUPPORTED_PLATFORMS="iphoneos iphonesimulator";SUPPORTS_MACCATALYST=NO;SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD=NO;SWIFT_STRICT_CONCURRENCY=minimal;ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon;LD_RUNPATH_SEARCH_PATHS="$(inherited) @executable_path/Frameworks";'
 td=obj('{isa=XCBuildConfiguration;name=Debug;buildSettings={'+targetsettings+'SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG;};}')
 tr=obj('{isa=XCBuildConfiguration;name=Release;buildSettings={'+targetsettings+'};}')
 tc=obj('{isa=XCConfigurationList;buildConfigurations=('+td+','+tr+',);defaultConfigurationIsVisible=0;defaultConfigurationName=Release;}')

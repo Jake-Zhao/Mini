@@ -56,17 +56,3 @@ final class ProtocolTests: XCTestCase {
     func testMissingPayloadRejected() {XCTAssertThrowsError(try StandardSpeedDecoder.decode(payload:[0x41,0x0D]))}
     func testSupportBitmap() throws {XCTAssertEqual(try StandardSpeedDecoder.supportedPIDs(base:0,payload:[0x41,0,0,8,0,0]),Set([UInt8(13)]))}
 }
-final class LayoutTests: XCTestCase {
-    func metrics() throws -> [String:GlyphMetric] {
-        let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try JSONDecoder().decode([String:GlyphMetric].self,from:Data(contentsOf:root.appendingPathComponent("Resources/Config/glyphs.json")))
-    }
-    func testAllSpeedValuesCentredAndBounded() throws {
-        let m=try metrics();for v in 0...255 {let r=try HUDLayout.speed(String(v),width:2556,height:1179,metrics:m);XCTAssertEqual(r.bounds.midX,1278,accuracy:1e-7);XCTAssertEqual(r.bounds.midY,589.5,accuracy:1e-7);XCTAssertLessThanOrEqual(r.bounds.width,2556*0.59+1e-6)}
-    }
-    func testThreeDigitsNoFallbackFont() throws {let r=try HUDLayout.speed("100",width:1774,height:887,metrics:metrics());XCTAssertEqual(r.glyphs.map(\.text),["1","0","0"])}
-    func testAllAtlasUVsStayInBounds() throws {for m in try metrics().values {XCTAssertEqual(m.uv.count,4);XCTAssertGreaterThanOrEqual(m.uv[0],0);XCTAssertLessThanOrEqual(m.uv[0]+m.uv[2],1);XCTAssertLessThanOrEqual(m.uv[1]+m.uv[3],1)}}
-    func testUnknownSymbolFailsExplicitly() throws {XCTAssertThrowsError(try HUDLayout.line("X",metrics:metrics(),center:(0,0),capHeight:100,maxWidth:500))}
-    func testCarPreservesAspect() {let c=HUDLayout.car(width:2556,height:1179);XCTAssertEqual(c.width/c.height,1230.0/780.0,accuracy:1e-9);XCTAssertLessThan(c.width,2556*0.25)}
-    func testGearDoesNotDisplaceSpeed() throws {let r=try HUDLayout.speed("72",width:1774,height:887,metrics:metrics());let b=HUDLayout.gearBadge(speedBounds:r.bounds,width:1774,height:887);XCTAssertEqual(r.bounds.midX,887,accuracy:1e-8);XCTAssertLessThan(b.width,r.bounds.width*0.25);XCTAssertLessThan(b.x+b.width,1774)}
-}

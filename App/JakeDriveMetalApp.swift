@@ -26,35 +26,8 @@ struct CockpitView: View {
         .sheet(isPresented:$controls) { ControlsView(model:model) }
         .preferredColorScheme(.dark)
     }
-    @ViewBuilder private var landscapeBody: some View {
-        if model.landscapeFace == "视频" {
-            VideoCockpitView(model: model) { controls = true }
-        } else {
-        ZStack(alignment:.topLeading) {
-            MetalHost(model:model,active:scenePhase == .active,systemReducedMotion:reduceMotion)
-                .ignoresSafeArea()
-                .accessibilityElement(children:.ignore)
-                .accessibilityLabel("演示车速 \(model.spokenSpeed)，挡位 \(model.spokenGear)")
-                .contentShape(Rectangle())
-                .onTapGesture(count:2) { controls = true }
-            Button { controls = true } label: {
-                Text(model.liveEnabled ? "LIVE" : "DEMO").font(.system(size:10,weight:.medium,design:.monospaced))
-                    .tracking(1.6).foregroundStyle(.white.opacity(0.55))
-                    .frame(minWidth:60,minHeight:44)
-            }
-            .buttonStyle(.plain).padding(.leading,4).padding(.top,2)
-            .accessibilityLabel("模拟数据，打开渲染控制")
-            if let error = model.error {
-                VStack(alignment:.leading,spacing:12) {
-                    Text("渲染未通过").font(.headline)
-                    Text(error).font(.system(size:13,design:.monospaced))
-                    Text("不会用参考图片替代失败的 Metal 输出。请保留错误并检查工程。")
-                    Button("查看控制与诊断") { controls = true }
-                }.padding(24).background(.black.opacity(0.90)).foregroundStyle(.white)
-                    .frame(maxWidth:560).frame(maxWidth:.infinity,maxHeight:.infinity)
-            }
-        }
-        }
+    private var landscapeBody: some View {
+        VideoCockpitView(model: model) { controls = true }
     }
 }
 
@@ -114,11 +87,8 @@ struct ControlsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("横屏画面") {
-                    Picker("画面", selection: $model.landscapeFace) { Text("视频经典").tag("视频"); Text("Metal 实验室").tag("Metal") }.pickerStyle(.segmented)
-                    if model.landscapeFace == "视频" {
-                        Picker("视频场景", selection: $model.videoScene) { Text("默认").tag("默认"); Text("上海").tag("上海"); Text("欧洲").tag("欧洲") }.pickerStyle(.segmented)
-                    }
+                Section("视频") {
+                    Picker("视频场景", selection: $model.videoScene) { Text("默认").tag("默认"); Text("上海").tag("上海"); Text("欧洲").tag("欧洲") }.pickerStyle(.segmented)
                 }
                 Section("实车 · Vgate OBD") {
                     Toggle("实车数据（蓝牙）", isOn: Binding(get: { model.liveEnabled }, set: { model.setLive($0) }))
@@ -135,26 +105,10 @@ struct ControlsView: View {
                     Picker("挡位",selection:$model.gear) { ForEach(["-","P","R","N","D","D1","D2","D3","D4","D5","D6","D7","D8"],id:\.self) { Text($0).tag($0) } }
                     Toggle("制动灯（演示开关）",isOn:$model.brake)
                     Toggle("车速失效 / 未知",isOn:$model.invalidSpeed)
-                    Text("此工程未连接 Vgate，也不推断真实挡位或刹车。所有这些值均为 DEMO。").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("渲染") {
-                    Toggle("冻结演示与环境位移",isOn:$model.paused)
-                    Toggle("减少动态效果",isOn:$model.reduced)
-                    Toggle("轻微远景景深（默认关）",isOn:$model.cinematicDepth)
-                    Toggle("33 样本曝光参考（非实时性能目标）",isOn:$model.referenceExposure)
-                    Toggle("二进制雨",isOn:$model.rain)
-                    Toggle("车辆与接地层",isOn:$model.car)
-                    Toggle("前景数字",isOn:$model.hud)
-                    Picker("质量",selection:$model.qualityMode) { ForEach(["自动","高","均衡","节能"],id:\.self) { Text($0).tag($0) } }
-                    Picker("调试输出",selection:$model.debugMode) { ForEach(["画面","深度","运动向量","粗糙度","湿度","对象ID"],id:\.self) { Text($0).tag($0) } }
-                    Text(model.report).font(.system(.footnote,design:.monospaced))
-                }
-                Section("证据") {
-                    Button("保存下一帧实际 Metal 输出") { model.takeScreenshot() }
-                    if let url=model.screenshot { ShareLink("分享实际渲染截图",item:url) }
+                    Text("演示模式下这些值均为模拟数据；实车模式请开上方开关连接 Vgate。").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("JAKE · Metal Lab")
+            .navigationTitle("JAKE")
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button("回到驾驶舱") { model.publish();dismiss() } } }
         }
     }
