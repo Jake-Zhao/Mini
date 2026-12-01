@@ -25,11 +25,52 @@ enum PureSprites {
         // Sprites without a metrics entry (car, weather overlays) are
         // full-canvas art and are used uncropped.
         guard let bbox = metrics[name]?.bbox, bbox.count == 4 else { return full }
-        let rect = CGRect(x: bbox[0], y: bbox[1], width: bbox[2] - bbox[0], height: bbox[3] - bbox[1])
+        let padX = (bbox[2] - bbox[0]) / 20, padY = (bbox[3] - bbox[1]) / 20
+        let rect = CGRect(x: max(0, bbox[0] - padX), y: max(0, bbox[1] - padY),
+                          width: bbox[2] - bbox[0] + padX * 2, height: bbox[3] - bbox[1] + padY * 2)
         guard let cropped = cg.cropping(to: rect) else { return nil }
         let img = UIImage(cgImage: cropped, scale: full.scale, orientation: .up)
         cache.setObject(img, forKey: name as NSString)
         return img
+    }
+    static func fullImage(_ name: String) -> UIImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Pure") else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+    static func metric(_ name: String) -> (canvas: [Int], bbox: [Int])? {
+        guard let m = metrics[name] else { return nil }
+        return (m.canvas, m.bbox)
+    }
+    // Composite the speed digits into ONE image with CoreGraphics:
+    // full canvases drawn side by side, overlapped so the ink boxes
+    // advance by (prev ink right - next ink left) + a small gap.
+    // Deterministic — no view-layout ambiguity.
+    static func speedImage(_ speed: Int) -> UIImage? {
+        let chars = Array(String(speed))
+        guard !chars.isEmpty else { return nil }
+        var glyphs: [(img: UIImage, bbox: [Int], canvas: CGFloat)] = []
+        for ch in chars {
+            let name = "speed_\(ch)"
+            guard let img = fullImage(name), let m = metric(name) else { return nil }
+            glyphs.append((img, m.bbox, CGFloat(m.canvas.first ?? 1024)))
+        }
+        let unit: CGFloat = 1024 // work in canvas pixels, renderer scales
+        let gap = unit * 0.03
+        var xs: [CGFloat] = [0]
+        for i in 1..<glyphs.count {
+            xs.append(xs[i - 1] + CGFloat(glyphs[i - 1].bbox[2] - glyphs[i].bbox[0]) + gap)
+        }
+        let leftInk = CGFloat(glyphs[0].bbox[0])
+        let rightInk = xs[xs.count - 1] + CGFloat(glyphs[glyphs.count - 1].bbox[2])
+        let totalW = rightInk - leftInk
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: totalW, height: unit), format: format)
+        return renderer.image { _ in
+            for (i, g) in glyphs.enumerated() {
+                g.img.draw(in: CGRect(x: xs[i] - leftInk, y: 0, width: g.canvas, height: g.canvas))
+            }
+        }
     }
     static func backdrop() -> UIImage? {
         guard let url = Bundle.main.url(forResource: "bg", withExtension: "jpg", subdirectory: "Pure") else { return nil }
@@ -110,9 +151,6 @@ struct VideoCockpitView: View {
                 if let bg = PureSprites.backdrop() { Image(uiImage: bg).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
                 VideoBackground(prefix: prefix, rush: (model.hudSpeedKph ?? 0) >= 30)
                     .frame(width: geo.size.width, height: geo.size.height)
-                if model.car, let carImg = PureSprites.image(model.hudBrake ? "car_brake" : "car_cruise") {
-                    VStack { Spacer(); Image(uiImage: carImg).resizable().scaledToFit().frame(height: geo.size.height * 0.52) }
-                }
                 VStack(spacing: geo.size.height * 0.02) {
                     HStack {
                         Text(model.liveEnabled ? "LIVE" : "DEMO").font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(1.6).foregroundStyle(.white.opacity(0.75))
@@ -121,13 +159,7 @@ struct VideoCockpitView: View {
                     }.padding(.horizontal, 16)
                     Spacer().frame(height: geo.size.height * 0.06)
                     if let speed = model.hudSpeedKph {
-                        HStack(spacing: digitH * 0.05) {
-                            ForEach(Array(String(Int(speed.rounded()))), id: \.self) { ch in
-                                if let img = PureSprites.image("speed_\(ch)") {
-                                    Image(uiImage: img).resizable().scaledToFit().frame(height: digitH)
-                                }
-                            }
-                        }
+                        speedDigits(speed: speed, side: digitH, containerWidth: geo.size.width)
                     }
                     if let name = PureSprites.gearName(model.hudGear), let img = PureSprites.image(name) {
                         Image(uiImage: img).resizable().scaledToFit().frame(height: gearH)
@@ -143,4 +175,15 @@ struct VideoCockpitView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("车速 \(model.spokenSpeed)，挡位 \(model.spokenGear)")
     }
+
+    // Digits arrive pre-composited from PureSprites.speedImage
+    // (full canvases, ink-box advance, nothing cropped).
+    private func speedDigits(speed: Double, side: Double, containerWidth: Double) -> some View {
+        Group {
+            if let img = PureSprites.speedImage(Int(speed.rounded())) {
+                Image(uiImage: img).resizable().scaledToFit().frame(height: side)
+            }
+        }
+    }
+
 }
