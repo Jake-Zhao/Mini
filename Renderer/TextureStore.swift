@@ -31,7 +31,7 @@ final class TextureStore {
         let command = queue.makeCommandBuffer()
         let blit = command?.makeBlitCommandEncoder()
         guard let command, let blit else { throw RenderError.allocation("mipmap command") }
-        for asset in manifest {
+        do { for asset in manifest {
             let bytes = try Data(contentsOf: root.appendingPathComponent(asset.runtime))
             guard bytes.count >= 12, ([Array("JTX1".utf8), Array("JTX2".utf8)].contains(Array(bytes.prefix(4)))) else { throw RenderError.badAsset(asset.name) }
             func u32(_ offset: Int) -> Int { (0..<4).reduce(0) { $0 | (Int(bytes[offset + $1]) << ($1 * 8)) } }
@@ -50,7 +50,7 @@ final class TextureStore {
             }
             if asset.mipmaps { blit.generateMipmaps(for: texture) }
             textures[asset.name] = texture
-        }
+        } } catch { blit.endEncoding(); throw error }
         blit.endEncoding(); command.commit(); command.waitUntilCompleted()
         if let error = command.error { throw error }
     }

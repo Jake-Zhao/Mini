@@ -59,26 +59,44 @@ struct PortraitCockpitView: View {
     @ObservedObject var model: LabModel
     var openControls: () -> Void
     var body: some View {
-        ZStack {
-            Image("PortraitBackground").resizable().scaledToFill().ignoresSafeArea()
-            LinearGradient(colors:[.black.opacity(0.45), .clear, .black.opacity(0.55)], startPoint:.top, endPoint:.bottom).ignoresSafeArea()
-            VStack {
-                HStack {
-                    Text(model.liveEnabled ? "LIVE" : "DEMO").font(.system(size:10,weight:.medium,design:.monospaced)).tracking(1.6).foregroundStyle(.white.opacity(0.75))
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack {
+                Image("PortraitBackground").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: h).clipped()
+                // Scrim per PORTRAIT_LAYOUT_SPEC: bright horizon band sits behind
+                // the HUD numerals. Top gradient 0.55 -> 0 over the top ~45%,
+                // lighter scrim behind the bottom controls. Never darken the
+                // whole image.
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: h * 0.45)
                     Spacer()
-                    Text(model.liveEnabled ? model.connectionStatus : "模拟数据").font(.caption).foregroundStyle(.white.opacity(0.75))
-                }.padding(.horizontal, 16).padding(.top, 10)
-                Spacer()
-                VStack(spacing: 12) {
+                    LinearGradient(colors: [.black.opacity(0), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: h * 0.22)
+                }
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(model.liveEnabled ? "LIVE" : "DEMO").font(.system(size:10,weight:.medium,design:.monospaced)).tracking(1.6).foregroundStyle(.white.opacity(0.75))
+                        Spacer()
+                        Text(model.liveEnabled ? model.connectionStatus : "模拟数据").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    }.padding(.horizontal, 16).padding(.top, 10)
+                    Spacer().frame(height: h * 0.07)
                     Text(model.spokenSpeed).font(.system(size:148, weight:.semibold, design:.rounded)).monospacedDigit().foregroundStyle(.white).shadow(color:.black.opacity(0.55), radius:18, y:6)
                     Text(model.spokenGear).font(.system(size:30, weight:.bold, design:.rounded)).foregroundStyle(.white)
                         .padding(.horizontal, 24).padding(.vertical, 9)
                         .background(.black.opacity(0.45), in: Capsule())
+                        .padding(.top, 14)
+                    Text(model.liveEnabled ? model.connectionStatus : "DEMO · 演示数据")
+                        .font(.caption).foregroundStyle(.white.opacity(0.8))
+                        .padding(.top, h * 0.045)
+                    Spacer()
+                    Text("双击打开控制").font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 16)
                 }
-                Spacer()
-                Text("双击打开控制").font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 16)
             }
+            .frame(width: geo.size.width, height: h)
         }
+        .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture(count:2) { openControls() }
         .accessibilityElement(children:.ignore)
