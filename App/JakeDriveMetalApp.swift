@@ -87,7 +87,7 @@ struct PortraitCockpitView: View {
                         .padding(.horizontal, 24).padding(.vertical, 9)
                         .background(.black.opacity(0.45), in: Capsule())
                         .padding(.top, 14)
-                    Text(model.liveEnabled ? model.connectionStatus : "DEMO · 演示数据")
+                    Text(model.liveEnabled ? "转速 \(model.spokenRPM) · \(model.connectionStatus)" : "DEMO · 演示数据")
                         .font(.caption).foregroundStyle(.white.opacity(0.8))
                         .padding(.top, h * 0.045)
                     Spacer()

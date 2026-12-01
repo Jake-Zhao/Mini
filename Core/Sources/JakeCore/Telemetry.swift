@@ -36,8 +36,9 @@ public struct Telemetry: Sendable {
     public var speed: Reading<Double>?
     public var gear: Reading<Gear>?
     public var brake: Reading<Brake>?
-    public init(epoch: UInt64 = 1, origin: Origin = .demo, speed: Reading<Double>? = nil, gear: Reading<Gear>? = nil, brake: Reading<Brake>? = nil) {
-        self.epoch = epoch; self.origin = origin; self.speed = speed; self.gear = gear; self.brake = brake
+    public var rpm: Reading<Double>?
+    public init(epoch: UInt64 = 1, origin: Origin = .demo, speed: Reading<Double>? = nil, gear: Reading<Gear>? = nil, brake: Reading<Brake>? = nil, rpm: Reading<Double>? = nil) {
+        self.epoch = epoch; self.origin = origin; self.speed = speed; self.gear = gear; self.brake = brake; self.rpm = rpm
     }
     public func resolve(at now: Double) -> HUDState {
         let v = speed.flatMap { reading -> Double? in
@@ -46,7 +47,11 @@ public struct Telemetry: Sendable {
         }
         let g = gear.flatMap { $0.isFresh(now: now, epoch: epoch, origin: origin, ttl: 1.0) ? $0.value : nil } ?? .unknown
         let b = brake.flatMap { $0.isFresh(now: now, epoch: epoch, origin: origin, ttl: 0.25) ? $0.value : nil } ?? .unknown
-        return HUDState(speedKph: v, gear: g, brake: b, origin: origin)
+        let r = rpm.flatMap { reading -> Double? in
+            guard reading.isFresh(now: now, epoch: epoch, origin: origin, ttl: 1.5), reading.value.isFinite, (0...10000).contains(reading.value) else { return nil }
+            return reading.value
+        }
+        return HUDState(speedKph: v, gear: g, brake: b, origin: origin, rpm: r)
     }
 }
 public struct HUDState: Equatable, Sendable {
@@ -54,11 +59,13 @@ public struct HUDState: Equatable, Sendable {
     public let gear: Gear
     public let brake: Brake
     public let origin: Origin
-    public init(speedKph: Double?, gear: Gear, brake: Brake, origin: Origin) {
-        self.speedKph = speedKph; self.gear = gear; self.brake = brake; self.origin = origin
+    public let rpm: Double?
+    public init(speedKph: Double?, gear: Gear, brake: Brake, origin: Origin, rpm: Double? = nil) {
+        self.speedKph = speedKph; self.gear = gear; self.brake = brake; self.origin = origin; self.rpm = rpm
     }
     public var speedText: String { speedKph.map { String(Int($0.rounded())) } ?? "-" }
     public var gearText: String { gear.text }
+    public var rpmText: String { rpm.map { String(Int($0.rounded())) } ?? "-" }
     public var brakeOn: Bool { brake == .pressed }
 }
 public final class TelemetryMailbox: @unchecked Sendable {

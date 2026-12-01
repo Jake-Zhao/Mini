@@ -27,6 +27,7 @@ final class LabModel: ObservableObject {
     @Published var screenshot: URL?
     @Published var spokenSpeed = "72"
     @Published var spokenGear = "D3"
+    @Published var spokenRPM = "-"
     private var timer: Timer?
     private var active = true
     private var demoElapsed = 0.0
@@ -89,7 +90,7 @@ final class LabModel: ObservableObject {
         if liveEnabled {
             let t = latestLive ?? Telemetry(epoch: liveEpoch, origin: .live)
             mailbox.publish(t)
-            let resolved = t.resolve(at: now); spokenSpeed = resolved.speedText; spokenGear = resolved.gearText
+            let resolved = t.resolve(at: now); spokenSpeed = resolved.speedText; spokenGear = resolved.gearText; spokenRPM = resolved.rpmText
             return
         }
         if autoCycle && !paused, let previous = lastTick { demoElapsed += min(0.25,max(0,now-previous)) }
@@ -115,7 +116,7 @@ final class LabModel: ObservableObject {
         }
         if invalidSpeed { t.speed = nil }
         mailbox.publish(t)
-        let resolved = t.resolve(at:now);spokenSpeed = resolved.speedText;spokenGear = resolved.gearText
+        let resolved = t.resolve(at:now);spokenSpeed = resolved.speedText;spokenGear = resolved.gearText;spokenRPM = resolved.rpmText
     }
     func takeScreenshot() {
         guard let renderer else { error = "渲染器尚未就绪。"; return }

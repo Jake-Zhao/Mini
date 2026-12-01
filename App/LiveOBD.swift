@@ -42,6 +42,7 @@ final class VgateOBDSource: NSObject, LiveTelemetrySource, @unchecked Sendable {
     private var epoch: UInt64 = 1
     private var latestSpeed: Reading<Double>?
     private var latestGear: Reading<Gear>?
+    private var latestRPM: Reading<Double>?
 
     private var logLines: [String] = []
     private let logLock = NSLock()
@@ -159,7 +160,7 @@ final class VgateOBDSource: NSObject, LiveTelemetrySource, @unchecked Sendable {
                 if missed >= 4 {
                     status("连续 4 轮无有效应答，断开重连")
                     epoch &+= 1
-                    latestSpeed = nil; latestGear = nil
+                    latestSpeed = nil; latestGear = nil; latestRPM = nil
                     if let peripheral { central.cancelPeripheralConnection(peripheral) }
                     return
                 }
@@ -174,6 +175,7 @@ final class VgateOBDSource: NSObject, LiveTelemetrySource, @unchecked Sendable {
             if let v = Mode01Decoder.decodeCombined(payload: frame.payload) {
                 let now = CACurrentMediaTime()
                 latestSpeed = Reading(v.speedKph, time: now, epoch: epoch, origin: .live)
+                latestRPM = Reading(v.rpm, time: now, epoch: epoch, origin: .live)
                 log("M01", "010C0D -> speed=\(v.speedKph) rpm=\(v.rpm)")
                 emit()
                 return true
@@ -208,7 +210,7 @@ final class VgateOBDSource: NSObject, LiveTelemetrySource, @unchecked Sendable {
     }
 
     private func emit() {
-        let t = Telemetry(epoch: epoch, origin: .live, speed: latestSpeed, gear: latestGear, brake: nil)
+        let t = Telemetry(epoch: epoch, origin: .live, speed: latestSpeed, gear: latestGear, brake: nil, rpm: latestRPM)
         stream?.yield(t)
     }
 
