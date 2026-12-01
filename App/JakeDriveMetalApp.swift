@@ -35,12 +35,18 @@ struct CockpitView: View {
 struct PortraitCockpitView: View {
     @ObservedObject var model: LabModel
     var openControls: () -> Void
+    private var portraitFile: String {
+        model.videoScene == "欧洲" ? "portrait_bg_eu" : "portrait_bg"
+    }
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack {
+                // Still frame stays as the fallback under the video.
                 Image("PortraitBackground").resizable().scaledToFill()
                     .frame(width: geo.size.width, height: h).clipped()
+                SingleLoopBackground(file: portraitFile)
+                    .frame(width: geo.size.width, height: h)
                 // Scrim per PORTRAIT_LAYOUT_SPEC: bright horizon band sits behind
                 // the HUD numerals. Top gradient 0.55 -> 0 over the top ~45%,
                 // lighter scrim behind the bottom controls. Never darken the
@@ -59,16 +65,29 @@ struct PortraitCockpitView: View {
                         Text(model.liveEnabled ? model.connectionStatus : "模拟数据").font(.caption).foregroundStyle(.white.opacity(0.75))
                     }.padding(.horizontal, 16).padding(.top, 10)
                     Spacer().frame(height: h * 0.07)
-                    Text(model.spokenSpeed).font(.system(size:148, weight:.semibold, design:.rounded)).monospacedDigit().foregroundStyle(.white).shadow(color:.black.opacity(0.55), radius:18, y:6)
-                    Text(model.spokenGear).font(.system(size:30, weight:.bold, design:.rounded)).foregroundStyle(.white)
-                        .padding(.horizontal, 24).padding(.vertical, 9)
-                        .background(.black.opacity(0.45), in: Capsule())
-                        .padding(.top, 14)
+                    // Pure brush digits, same compositor as the landscape
+                    // face (Jake 2026-12-01: portrait must not fall back
+                    // to the system font).
+                    if let speed = model.hudSpeedKph, let img = PureSprites.speedImage(Int(speed.rounded())) {
+                        Image(uiImage: img).resizable().scaledToFit().frame(width: geo.size.width * 0.66)
+                            .shadow(color:.black.opacity(0.55), radius:18, y:6)
+                    } else {
+                        Text(model.spokenSpeed).font(.system(size:148, weight:.semibold, design:.rounded)).monospacedDigit().foregroundStyle(.white).shadow(color:.black.opacity(0.55), radius:18, y:6)
+                    }
+                    if let name = PureSprites.gearName(model.hudGear), let img = PureSprites.image(name) {
+                        Image(uiImage: img).resizable().scaledToFit().frame(height: h * 0.075)
+                            .padding(.top, 14)
+                    } else {
+                        Text(model.spokenGear).font(.system(size:30, weight:.bold, design:.rounded)).foregroundStyle(.white)
+                            .padding(.horizontal, 24).padding(.vertical, 9)
+                            .background(.black.opacity(0.45), in: Capsule())
+                            .padding(.top, 14)
+                    }
                     Text(model.liveEnabled ? "转速 \(model.spokenRPM) · \(model.connectionStatus)" : "DEMO · 演示数据")
                         .font(.caption).foregroundStyle(.white.opacity(0.8))
                         .padding(.top, h * 0.045)
                     Spacer()
-                    Text("双击打开控制").font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 16)
+                    Text("单击换背景 · 双击打开控制").font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 16)
                 }
             }
             .frame(width: geo.size.width, height: h)
@@ -76,6 +95,7 @@ struct PortraitCockpitView: View {
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture(count:2) { openControls() }
+        .onTapGesture(count:1) { model.videoScene = model.videoScene == "欧洲" ? "默认" : "欧洲" }
         .accessibilityElement(children:.ignore)
         .accessibilityLabel("竖屏车速 \(model.spokenSpeed)，挡位 \(model.spokenGear)")
     }

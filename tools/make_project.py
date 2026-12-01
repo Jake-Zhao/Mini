@@ -17,7 +17,7 @@ for p in ['App/Info.plist']:
 # A root-level Resources/ makes CFBundle treat this flat iOS app as a
 # legacy bundle, hiding its root Info.plist from codesign and simctl install.
 resource_builds=[]
-for directory in ['BundledAssets/Pure','BundledAssets/Video']:
+for directory in ['BundledAssets/Pure','BundledAssets/Video','BundledAssets/VideoPortrait']:
  resource=file(directory,'folder');refs.append(resource)
  resource_builds.append(obj('{isa=PBXBuildFile;fileRef='+resource+';}'))
 asset=file('App/Assets.xcassets','folder.assetcatalog');refs.append(asset);ab=obj('{isa=PBXBuildFile;fileRef='+asset+';}')

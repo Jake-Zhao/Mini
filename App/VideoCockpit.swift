@@ -44,7 +44,10 @@ enum PureSprites {
     // Composite the speed digits into ONE image with CoreGraphics:
     // full canvases drawn side by side, overlapped so the ink boxes
     // advance by (prev ink right - next ink left) + a small gap.
-    // Deterministic — no view-layout ambiguity.
+    // Deterministic — no view-layout ambiguity. The composite carries
+    // 6% side padding beyond the ink box: brush strokes reach past the
+    // recorded bbox and the bare ink width clipped the last glyph's
+    // right edge on the 2026-12-01 phone build.
     static func speedImage(_ speed: Int) -> UIImage? {
         let chars = Array(String(speed))
         guard !chars.isEmpty else { return nil }
@@ -63,12 +66,13 @@ enum PureSprites {
         let leftInk = CGFloat(glyphs[0].bbox[0])
         let rightInk = xs[xs.count - 1] + CGFloat(glyphs[glyphs.count - 1].bbox[2])
         let totalW = rightInk - leftInk
+        let pad = unit * 0.06
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: totalW, height: unit), format: format)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: totalW + pad * 2, height: unit), format: format)
         return renderer.image { _ in
             for (i, g) in glyphs.enumerated() {
-                g.img.draw(in: CGRect(x: xs[i] - leftInk, y: 0, width: g.canvas, height: g.canvas))
+                g.img.draw(in: CGRect(x: xs[i] - leftInk + pad, y: 0, width: g.canvas, height: g.canvas))
             }
         }
     }
@@ -137,6 +141,43 @@ struct VideoBackground: UIViewRepresentable {
     func updateUIView(_ view: LoopingVideoView, context: Context) { view.configure(prefix: prefix, rush: rush) }
 }
 
+// Single-file looping video (portrait face): one clip per scene in
+// BundledAssets/VideoPortrait, no idle/rush banding.
+final class SingleLoopVideoView: UIView {
+    private let playerLayer = AVPlayerLayer()
+    private var player: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var file = ""
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        playerLayer.videoGravity = .resizeAspectFill
+        layer.addSublayer(playerLayer)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func layoutSubviews() { super.layoutSubviews(); playerLayer.frame = bounds }
+    func configure(file newFile: String) {
+        if newFile == file { return }
+        file = newFile
+        player?.pause()
+        let p = AVQueuePlayer()
+        p.isMuted = true
+        playerLayer.player = p
+        player = p
+        looper = nil
+        if let url = Bundle.main.url(forResource: newFile, withExtension: "mp4", subdirectory: "VideoPortrait") {
+            looper = AVPlayerLooper(player: p, templateItem: AVPlayerItem(url: url))
+            p.play()
+        }
+    }
+}
+
+struct SingleLoopBackground: UIViewRepresentable {
+    let file: String
+    func makeUIView(context: Context) -> SingleLoopVideoView { SingleLoopVideoView() }
+    func updateUIView(_ view: SingleLoopVideoView, context: Context) { view.configure(file: file) }
+}
+
 struct VideoCockpitView: View {
     @ObservedObject var model: LabModel
     var openControls: () -> Void
@@ -161,11 +202,19 @@ struct VideoCockpitView: View {
                     if let speed = model.hudSpeedKph {
                         speedDigits(speed: speed, side: digitH, containerWidth: geo.size.width)
                     }
-                    if let name = PureSprites.gearName(model.hudGear), let img = PureSprites.image(name) {
-                        Image(uiImage: img).resizable().scaledToFit().frame(height: gearH)
-                    }
                     Spacer()
                 }.padding(.top, 10)
+                // Gear badge lives bottom-right (Jake 2026-12-01), out of
+                // the centred digit column.
+                if let name = PureSprites.gearName(model.hudGear), let img = PureSprites.image(name) {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Image(uiImage: img).resizable().scaledToFit().frame(height: gearH)
+                        }
+                    }.padding(.trailing, 22).padding(.bottom, 18)
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
