@@ -17,7 +17,7 @@ for p in ['Renderer/Shaders/ShaderTypes.h','Renderer/Shaders/SceneCore.inc','App
 # A root-level Resources/ makes CFBundle treat this flat iOS app as a
 # legacy bundle, hiding its root Info.plist from codesign and simctl install.
 resource_builds=[]
-for directory in ['Resources/Art','Resources/Config']:
+for directory in ['Resources/Art','Resources/Config','BundledAssets/Pure','BundledAssets/Video']:
  resource=file(directory,'folder');refs.append(resource)
  resource_builds.append(obj('{isa=PBXBuildFile;fileRef='+resource+';}'))
 asset=file('App/Assets.xcassets','folder.assetcatalog');refs.append(asset);ab=obj('{isa=PBXBuildFile;fileRef='+asset+';}')

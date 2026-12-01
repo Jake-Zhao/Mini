@@ -28,6 +28,11 @@ final class LabModel: ObservableObject {
     @Published var spokenSpeed = "72"
     @Published var spokenGear = "D3"
     @Published var spokenRPM = "-"
+    @Published var hudSpeedKph: Double?
+    @Published var hudGear: Gear = .unknown
+    @Published var hudBrake = false
+    @Published var landscapeFace = "视频"
+    @Published var videoScene = "默认"
     private var timer: Timer?
     private var active = true
     private var demoElapsed = 0.0
@@ -91,6 +96,7 @@ final class LabModel: ObservableObject {
             let t = latestLive ?? Telemetry(epoch: liveEpoch, origin: .live)
             mailbox.publish(t)
             let resolved = t.resolve(at: now); spokenSpeed = resolved.speedText; spokenGear = resolved.gearText; spokenRPM = resolved.rpmText
+            hudSpeedKph = resolved.speedKph; hudGear = resolved.gear; hudBrake = resolved.brakeOn
             return
         }
         if autoCycle && !paused, let previous = lastTick { demoElapsed += min(0.25,max(0,now-previous)) }
@@ -117,6 +123,7 @@ final class LabModel: ObservableObject {
         if invalidSpeed { t.speed = nil }
         mailbox.publish(t)
         let resolved = t.resolve(at:now);spokenSpeed = resolved.speedText;spokenGear = resolved.gearText;spokenRPM = resolved.rpmText
+        hudSpeedKph = resolved.speedKph; hudGear = resolved.gear; hudBrake = resolved.brakeOn
     }
     func takeScreenshot() {
         guard let renderer else { error = "渲染器尚未就绪。"; return }

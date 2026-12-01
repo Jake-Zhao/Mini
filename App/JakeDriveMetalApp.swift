@@ -26,7 +26,10 @@ struct CockpitView: View {
         .sheet(isPresented:$controls) { ControlsView(model:model) }
         .preferredColorScheme(.dark)
     }
-    private var landscapeBody: some View {
+    @ViewBuilder private var landscapeBody: some View {
+        if model.landscapeFace == "视频" {
+            VideoCockpitView(model: model) { controls = true }
+        } else {
         ZStack(alignment:.topLeading) {
             MetalHost(model:model,active:scenePhase == .active,systemReducedMotion:reduceMotion)
                 .ignoresSafeArea()
@@ -50,6 +53,7 @@ struct CockpitView: View {
                 }.padding(24).background(.black.opacity(0.90)).foregroundStyle(.white)
                     .frame(maxWidth:560).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
+        }
         }
     }
 }
@@ -110,6 +114,12 @@ struct ControlsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("横屏画面") {
+                    Picker("画面", selection: $model.landscapeFace) { Text("视频经典").tag("视频"); Text("Metal 实验室").tag("Metal") }.pickerStyle(.segmented)
+                    if model.landscapeFace == "视频" {
+                        Picker("视频场景", selection: $model.videoScene) { Text("默认").tag("默认"); Text("上海").tag("上海"); Text("欧洲").tag("欧洲") }.pickerStyle(.segmented)
+                    }
+                }
                 Section("实车 · Vgate OBD") {
                     Toggle("实车数据（蓝牙）", isOn: Binding(get: { model.liveEnabled }, set: { model.setLive($0) }))
                     Text(model.connectionStatus).font(.footnote).foregroundStyle(.secondary)
