@@ -12,8 +12,9 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <key>UILaunchScreen</key><dict/>
-<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
 <key>UIRequiresFullScreen</key><true/>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>连接 Vgate OBD 适配器，读取实车车速、转速与挡位。</string>
 </dict></plist>

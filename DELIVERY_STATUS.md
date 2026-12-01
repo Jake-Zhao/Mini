@@ -18,7 +18,7 @@
 | Native simulator frames and recording | CAPTURED | `Evidence/native/environment-repair-72-D3.png`, `environment-repair-128-D3.png`, `environment-repair-running.mp4`. Actual running Metal scene, explicitly DEMO. These are environment-repair evidence, not the complete visual acceptance matrix. |
 | Metal API Validation, GPU capture, real iPhone execution | NOT RUN | Simulator launch does not prove these checks, device performance, or hardware compatibility. |
 | Visual equality/cinematic acceptance | NOT ACCEPTED | First native frames show material/geometry issues, including a visible hero glyph seam and an extra gear numeral. Native output is below the approved visual target; visual work remains open. |
-| Real CoreBluetooth/Vgate/MINI signals | NOT IMPLEMENTED | DEMO input only, no fabricated D3/brake. |
+| Real CoreBluetooth/Vgate/MINI signals | IMPLEMENTED (2026-12-01, on-car run pending) | `App/LiveOBD.swift` + `Core/Sources/JakeCore/GearDecoder.swift`; DA2E gear decode proven by log-replay tests (74/74 Core tests pass); D031 never queried (ECU rejects it). See `REBUILD_20261201.md`. |
 
 **Commands actually run on 2026-10-27 (macOS arm64, Xcode 27.1, iOS SDK 27.1):**
 

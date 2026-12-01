@@ -32,7 +32,35 @@ final class LabModel: ObservableObject {
     private var demoElapsed = 0.0
     private var lastTick: Double?
     private var epoch: UInt64 = 1
+    @Published var liveEnabled = false
+    @Published var connectionStatus = "未连接"
+    @Published var logFile: URL?
+    private var liveSource: VgateOBDSource?
+    private var liveTask: Task<Void, Never>?
+    private var latestLive: Telemetry?
+    private var liveEpoch: UInt64 = 1
     init() { publish(); startTimer() }
+    func setLive(_ on: Bool) {
+        liveEnabled = on
+        if on {
+            let source = VgateOBDSource()
+            source.onStatus = { [weak self] status in self?.connectionStatus = status }
+            liveSource = source
+            latestLive = nil
+            liveTask = Task { [weak self, source] in
+                try? await source.start()
+                for await t in source.snapshots() { self?.latestLive = t }
+            }
+        } else {
+            liveTask?.cancel(); liveTask = nil
+            let source = liveSource; liveSource = nil
+            Task { await source?.stop() }
+            connectionStatus = "未连接"
+            latestLive = nil
+        }
+        publish()
+    }
+    func exportLog() { logFile = liveSource?.exportLog() }
     var options: RenderOptions {
         var o = RenderOptions(); o.paused = paused; o.reducedMotion = reduced
         o.cinematicDepth = cinematicDepth; o.referenceExposure = referenceExposure
@@ -58,6 +86,12 @@ final class LabModel: ObservableObject {
     func publish() {
         guard active else { return }
         let now = CACurrentMediaTime()
+        if liveEnabled {
+            let t = latestLive ?? Telemetry(epoch: liveEpoch, origin: .live)
+            mailbox.publish(t)
+            let resolved = t.resolve(at: now); spokenSpeed = resolved.speedText; spokenGear = resolved.gearText
+            return
+        }
         if autoCycle && !paused, let previous = lastTick { demoElapsed += min(0.25,max(0,now-previous)) }
         lastTick = now
         var t: Telemetry
