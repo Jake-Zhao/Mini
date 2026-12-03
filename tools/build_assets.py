@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic source-to-runtime compiler.
-No network, no installed font dependency, no AI inference, no brightness-threshold car deletion.
-Source photos stay straight sRGB. Runtime sprites are linear-premultiplied float16.
+"""Reproduce legacy Metal art in an isolated checkout for offline review.
+No network, installed fonts, AI inference or brightness-threshold car deletion.
+Source photos stay straight sRGB. JTX sprites are linear-premultiplied float16.
+The current app consumes BundledAssets directly.
 """
 from pathlib import Path
 import json, struct, shutil, math
@@ -136,5 +137,6 @@ def pack():
     print('Compiled',len(manifest),'textures; runtime sprites premultiplied in linear light BEFORE filtering.')
 
 if __name__=='__main__':
+    (R/'Resources/Config').mkdir(parents=True, exist_ok=True)
     build_materials();build_grounded_vehicle(A,R/'Reference/APPROVED.png',S/'Vehicle/runtime_registration.json');build_companion_states(A);build_glyphs();pack()
     shutil.copyfile(R/'Config/scene.json',R/'Resources/Config/scene.json')

@@ -1,105 +1,231 @@
 import Foundation
 import Combine
+import Observation
 import QuartzCore
-import UIKit
 import JakeCore
+
+// Only the driving face reads this snapshot. Settings and log screens still
+// observe their own Published fields, not every moving HUD value.
+@MainActor
+@Observable
+private final class CockpitHUDDisplay {
+    struct Readings: Equatable {
+        var speedKph: Double?
+        var gear: Gear = .unknown
+        var rpm: Int?
+    }
+
+    var readings = Readings()
+    var fuelLPer100Km: Double?
+    var reflection = WindshieldHUDReadout.unknown
+}
 
 @MainActor
 final class LabModel: ObservableObject {
-    let mailbox = TelemetryMailbox()
-    @Published var speed = 72.0
-    @Published var gear = "D3"
-    @Published var brake = false
-    @Published var autoCycle = false
-    @Published var invalidSpeed = false
-    @Published var spokenSpeed = "72"
-    @Published var spokenGear = "D3"
-    @Published var spokenRPM = "-"
-    @Published var hudSpeedKph: Double?
-    @Published var hudGear: Gear = .unknown
-    @Published var hudBrake = false
-    @Published var videoScene = "默认"
+    private typealias Readings = CockpitHUDDisplay.Readings
+
+    @Published private(set) var speed = 72.0
+    @Published private(set) var gear = "D3"
+    @Published private(set) var autoCycle = false
+    @Published private(set) var invalidSpeed = false
+    private let hud = CockpitHUDDisplay()
+
+    var hudSpeedKph: Double? { hud.readings.speedKph }
+    var hudGear: Gear { hud.readings.gear }
+    var hudFuelLPer100Km: Double? { hud.fuelLPer100Km }
+    var spokenRPM: String { hud.readings.rpm.map(String.init) ?? "-" }
+    var reflectedReadout: WindshieldHUDReadout { hud.reflection }
+    @Published private(set) var liveEnabled = true
+    @Published private(set) var connectionStatus = "等待蓝牙就绪…"
+    @Published private(set) var adapterOptions = VgateOBDSource.AdapterOptions()
+    @Published private(set) var logHistory: OBDLogStore.Snapshot?
+    @Published private(set) var logError: String?
+
     private var timer: Timer?
-    private var active = true
+    private var active = false
     private var demoElapsed = 0.0
     private var lastTick: Double?
-    private var epoch: UInt64 = 1
-    @Published var liveEnabled = false
-    @Published var connectionStatus = "未连接"
-    @Published var logFile: URL?
-    private var liveSource: VgateOBDSource?
-    private var liveTask: Task<Void, Never>?
+    private let liveSource = VgateOBDSource()
+    private var liveEvents: Task<Void, Never>?
     private var latestLive: Telemetry?
-    private var liveEpoch: UInt64 = 1
-    init() { publish(); startTimer() }
-    func setLive(_ on: Bool) {
-        liveEnabled = on
-        if on {
-            let source = VgateOBDSource()
-            source.onStatus = { [weak self] status in self?.connectionStatus = status }
-            liveSource = source
-            latestLive = nil
-            liveTask = Task { [weak self, source] in
-                try? await source.start()
-                for await t in source.snapshots() { self?.latestLive = t }
+    private var liveRevision: UInt64 = 0
+
+    init() {
+        let events = liveSource.events
+        liveEvents = Task { [weak self] in
+            for await event in events {
+                guard let self else { break }
+                receive(event)
             }
-        } else {
-            liveTask?.cancel(); liveTask = nil
-            let source = liveSource; liveSource = nil
-            Task { await source?.stop() }
-            connectionStatus = "未连接"
-            latestLive = nil
-        }
-        publish()
-    }
-    func exportLog() { logFile = liveSource?.exportLog() }
-    private func startTimer() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.10, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.publish() }
         }
     }
-    func setActive(_ value: Bool) {
-        active = value; lastTick = nil
-        UIApplication.shared.isIdleTimerDisabled = value
-        if value { startTimer(); publish() } else { timer?.invalidate(); timer = nil }
+
+    deinit { liveEvents?.cancel() }
+
+    func setLive(_ on: Bool) {
+        guard on != liveEnabled else { return }
+        liveEnabled = on
+        lastTick = nil
+        setConnectionStatus(on ? "等待蓝牙就绪…" : "演示模式 · 不连接蓝牙")
+        updateLiveDemand(reason: "manual mode change")
+        updateTimer()
+        refreshHUD()
     }
-    func restartCycle() { demoElapsed = 0; lastTick = nil; epoch &+= 1; autoCycle = true; publish() }
-    func selectSpeed(_ value: Double) { autoCycle = false; invalidSpeed = false; speed = value; publish() }
-    func publish() {
-        guard active else { return }
-        let now = CACurrentMediaTime()
-        if liveEnabled {
-            let t = latestLive ?? Telemetry(epoch: liveEpoch, origin: .live)
-            mailbox.publish(t)
-            let resolved = t.resolve(at: now); spokenSpeed = resolved.speedText; spokenGear = resolved.gearText; spokenRPM = resolved.rpmText
-            hudSpeedKph = resolved.speedKph; hudGear = resolved.gear; hudBrake = resolved.brakeOn
+
+    func manageAdapters(_ action: VgateOBDSource.AdapterAction) {
+        guard liveEnabled, active else { return }
+        // Fence queued readings immediately rather than waiting for BLE cancellation.
+        liveRevision &+= 1
+        latestLive = nil
+        refreshHUD()
+        liveSource.manageAdapters(action, revision: liveRevision)
+    }
+
+    func refreshLogs() { liveSource.refreshLogs() }
+    func deleteLog(_ entry: OBDLogStore.Entry) { liveSource.deleteLog(entry) }
+
+    private func updateLiveDemand(reason: String) {
+        liveRevision &+= 1
+        latestLive = nil
+        liveSource.setDemand(live: liveEnabled, foreground: active, revision: liveRevision, reason: reason)
+    }
+
+    private func setConnectionStatus(_ text: String) {
+        if connectionStatus != text { connectionStatus = text }
+    }
+
+    private func receive(_ event: VgateOBDSource.Event) {
+        switch event {
+        case let .status(revision, text):
+            if revision == liveRevision, liveEnabled, active { setConnectionStatus(text) }
+        case let .telemetry(revision, telemetry):
+            guard revision == liveRevision, liveEnabled, active else { return }
+            if telemetry.speed == nil, telemetry.rpm == nil, telemetry.gear == nil {
+                latestLive = nil
+                refreshHUD()
+            } else {
+                latestLive = telemetry
+            }
+        case let .adapters(revision, options):
+            if revision == liveRevision, options != adapterOptions { adapterOptions = options }
+        case let .logs(history): logHistory = history
+        case let .logError(error): logError = error
+        }
+    }
+
+    private func updateTimer() {
+        // Manual DEMO is event-driven. LIVE still ticks without new packets so
+        // each field can expire; the time-based DEMO sequence shares that timer.
+        guard active, liveEnabled || autoCycle else {
+            timer?.invalidate()
+            timer = nil
             return
         }
-        if autoCycle, let previous = lastTick { demoElapsed += min(0.25,max(0,now-previous)) }
-        lastTick = now
-        var t: Telemetry
-        if autoCycle {
-            t = DemoCycle.sample(time:demoElapsed,epoch:epoch)
-            t.speed?.time = now; t.gear?.time = now; t.brake?.time = now
-        } else {
-            let g: Gear
-            switch gear {
-            case "P": g = .park
-            case "R": g = .reverse
-            case "N": g = .neutral
-            case "D": g = .drive
-            case "-": g = .unknown
-            default: g = .forward(Int(gear.dropFirst()) ?? 0)
-            }
-            t = Telemetry(epoch:epoch,origin:.demo,
-                speed: Reading(speed,time:now,epoch:epoch,origin:.demo),
-                gear: Reading(g,time:now,epoch:epoch,origin:.demo),
-                brake: Reading(brake ? .pressed:.released,time:now,epoch:epoch,origin:.demo))
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            MainActor.assumeIsolated { self.refreshHUD() }
         }
-        if invalidSpeed { t.speed = nil }
-        mailbox.publish(t)
-        let resolved = t.resolve(at:now);spokenSpeed = resolved.speedText;spokenGear = resolved.gearText;spokenRPM = resolved.rpmText
-        hudSpeedKph = resolved.speedKph; hudGear = resolved.gear; hudBrake = resolved.brakeOn
+        timer.tolerance = 0.01
+        // scheduledTimer uses .default, which stops firing during UIKit tracking.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func setActive(_ value: Bool) {
+        guard value != active else { return }
+        active = value
+        lastTick = nil
+        updateTimer()
+        updateLiveDemand(reason: value ? "scene active" : "scene inactive/background")
+        refreshHUD()
+    }
+
+    func setCycleEnabled(_ enabled: Bool) {
+        guard autoCycle != enabled else { return }
+        if enabled {
+            restartCycle()
+        } else {
+            stopCycle()
+            refreshHUD()
+        }
+    }
+
+    func restartCycle() {
+        demoElapsed = 0
+        lastTick = nil
+        if !autoCycle { autoCycle = true }
+        updateTimer()
+        refreshHUD()
+    }
+
+    private func stopCycle() {
+        guard autoCycle else { return }
+        autoCycle = false
+        lastTick = nil
+        updateTimer()
+    }
+
+    func selectSpeed(_ value: Double) {
+        guard speed != value || autoCycle || invalidSpeed else { return }
+        stopCycle()
+        if invalidSpeed { invalidSpeed = false }
+        if speed != value { speed = value }
+        refreshHUD()
+    }
+
+    func selectGear(_ value: String) {
+        guard gear != value else { return }
+        gear = value
+        refreshHUD()
+    }
+
+    func setDemoSpeedUnknown(_ unknown: Bool) {
+        guard invalidSpeed != unknown else { return }
+        invalidSpeed = unknown
+        refreshHUD()
+    }
+
+    private var manualGear: Gear {
+        switch gear {
+        case "P": return .park
+        case "R": return .reverse
+        case "N": return .neutral
+        case "D": return .drive
+        default:
+            guard gear.hasPrefix("D"), let number = Int(gear.dropFirst()), (1...10).contains(number) else { return .unknown }
+            return .forward(number)
+        }
+    }
+
+    private func refreshHUD() {
+        let resolved = active && liveEnabled ? latestLive?.resolve(at: CACurrentMediaTime()) : nil
+        // Reuse the same session and expiry check, and notify the reflected
+        // readout only for visible speed/gear changes (not RPM updates).
+        let reflection = WindshieldHUDReadout(live: resolved)
+        if reflection != hud.reflection { hud.reflection = reflection }
+        // The cockpit renders tenths. Repeated packets with the same display value stay quiet.
+        let fuel = resolved?.fuelLPer100Km.map { ($0 * 10).rounded() / 10 }
+        if fuel != hud.fuelLPer100Km { hud.fuelLPer100Km = fuel }
+        guard active else { return }
+        let next: Readings
+        if liveEnabled {
+            if let resolved {
+                next = Readings(speedKph: resolved.speedKph, gear: resolved.gear,
+                                rpm: resolved.rpm.map { Int($0.rounded()) })
+            } else {
+                next = Readings()
+            }
+        } else if autoCycle {
+            let now = CACurrentMediaTime()
+            if let previous = lastTick { demoElapsed += max(0, now - previous) }
+            lastTick = now
+            let sample = DemoCycle.sample(time: demoElapsed).resolve(at: demoElapsed)
+            next = Readings(speedKph: invalidSpeed ? nil : sample.speedKph, gear: sample.gear)
+        } else {
+            let value = !invalidSpeed && (0...255).contains(speed) ? speed : nil
+            next = Readings(speedKph: value, gear: manualGear)
+        }
+        if next != hud.readings { hud.readings = next }
     }
 }

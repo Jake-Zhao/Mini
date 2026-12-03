@@ -1,4 +1,6 @@
-# Verified delivery status
+# Historical delivery record · October–December 2026
+
+These results and command transcripts identify the builds tested at the time. Current build and device acceptance procedures are in [START_HERE.md](START_HERE.md) and [docs/06_ACCEPTANCE.md](docs/06_ACCEPTANCE.md).
 
 **Repository:** Jake-Zhao/Mini, branch `main`.
 
@@ -20,9 +22,9 @@
 | Visual equality/cinematic acceptance | NOT ACCEPTED | First native frames show material/geometry issues, including a visible hero glyph seam and an extra gear numeral. Native output is below the approved visual target; visual work remains open. |
 | Real CoreBluetooth/Vgate/MINI signals | IMPLEMENTED (2026-12-01, on-car run pending) | `App/LiveOBD.swift` + `Core/Sources/JakeCore/GearDecoder.swift`; DA2E gear decode proven by log-replay tests (74/74 Core tests pass); D031 never queried (ECU rejects it). See `REBUILD_20261201.md`. |
 
-**Commands actually run on 2026-10-27 (macOS arm64, Xcode 27.1, iOS SDK 27.1):**
+**Command transcript from 2026-10-27 (macOS arm64, Xcode 27.1, iOS SDK 27.1)**
 
-```sh
+```text
 python3 -m venv /tmp/jakedrive-art-venv
 /tmp/jakedrive-art-venv/bin/pip install -r tools/requirements.txt
 PATH=/tmp/jakedrive-art-venv/bin:$PATH python3 tools/import_art_masters.py /Users/Jake/Downloads/JAKE_DRIVE_CINEMATIC_FINAL.zip

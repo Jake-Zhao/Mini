@@ -4,13 +4,38 @@ public enum OBDInputError: Error, Equatable { case overflow, malformed, notSuppo
 public struct ELMPromptFramer {
     public var limit: Int
     private var bytes: [UInt8] = []
+    private var overflowed = false
     public init(limit: Int = 16384) { self.limit = limit }
-    public mutating func reset() { bytes.removeAll(keepingCapacity: true) }
+    public mutating func reset() { bytes.removeAll(keepingCapacity: true); overflowed = false }
+
+    enum Step {
+        case collecting, overflowStarted
+        case prompt([UInt8]?) // nil means an oversized frame drained through its prompt
+    }
+
+    mutating func accept(_ byte: UInt8) -> Step {
+        if byte == 0x3E {
+            let result: Step = .prompt(overflowed ? nil : bytes)
+            reset()
+            return result
+        }
+        guard !overflowed else { return .collecting }
+        guard bytes.count < limit else {
+            overflowed = true
+            return .overflowStarted
+        }
+        bytes.append(byte)
+        return .collecting
+    }
+
     public mutating func append(_ input: [UInt8]) throws -> [[UInt8]] {
         var frames: [[UInt8]] = []
-        for b in input {
-            if b == 62 { if !bytes.isEmpty { frames.append(bytes) }; reset() }
-            else { guard bytes.count < limit else { reset(); throw OBDInputError.overflow }; bytes.append(b) }
+        for byte in input {
+            switch accept(byte) {
+            case let .prompt(frame?): if !frame.isEmpty { frames.append(frame) }
+            case .overflowStarted: reset(); throw OBDInputError.overflow
+            default: break
+            }
         }
         return frames
     }

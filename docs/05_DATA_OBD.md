@@ -1,7 +1,15 @@
 # 05 · BLE / OBD 数据架构
 
-视觉通过后接入。CoreBluetooth在App内scan/connect/discover/subscribe。ELM命令必须single-flight；通知可任意分片，以 > prompt成帧；每个响应带session epoch、monotonic timestamp、ECU来源和quality。
+`LabModel` 启动于 LIVE。应用在前台时，`VgateOBDSource` 通过 CoreBluetooth 扫描 Vgate/iOS-Vlink 设备、查找 BLE 服务和特征、订阅通知并执行只读轮询。进入后台或手动切换 DEMO 会撤回连接需求。连接修复及重连状态可在驾驶舱和设置中查看。
 
-标准Mode01先做；supported PID目录按ECU发现。106项定义是解码范围，不是车辆实际支持保证。动画帧率与OBD采样频率分离。
+`ELMCommandChannel` 串行化 ELM 命令，以 `>` 提示符完成一次交换，处理分片和超时后的迟到响应。`OBDPollState` 通过 Mode 01 读取车速和转速，F56 挡位使用 `22DA2E` 与相应 ECU 来源校验。每条读数携带会话、单调时间、来源与质量，过期或无有效响应的字段保持未知。LIVE 车速和 RPM 的有效期为 1.5 秒，LIVE 挡位为 4 秒。
 
-Gear/brake若没有可信F56来源保持unknown。禁止clear DTC、actuator control、coding、flash和为了UI完成而盲扫私有UDS。
+F56 挡位轮询（12 月 1 日实车成功顺序）：`ATSH 6F1 → ATCEA 18 → ATFCSH 6F1 → ATFCSD 300000 → ATFCSM1 → ATCRA 618 → 22DA2E`。扩展地址 `18` 由 ELM 添加，不拼到 DID 请求里。只接受来自 `618` 的 `62 DA 2E A B`；按 A 解码，P、R、D1–D6 有该次实车样本，N 与 D7 尚属推断。结束后按 `ATCEA → ATFCSM0 → ATCRA → ATSH 7DF` 恢复；未确认恢复时不直接读 `010C0D`。不查询 D031，也不靠车速或转速估挡。
+
+健康链路约每 2.5 秒查询一次挡位；4 秒有效期从最近一次可信 `618` 正应答计时，而不是从屏幕刷新或车速回复计时。若适配器明确返回 `NO DATA`，同一会话内仍新鲜的上一笔读数按原时间自然到期。上一笔成功后仅允许一次快速补读：先恢复功能寻址并读到有效车速；若该轮耗时侵占车速时限、车速未恢复或旧挡位已过期，不发起快速补读。持续失败按 10 秒退避。有效新挡位直接替换旧值；错误帧、超时、重置或失去会话不能借此保留挡位。此策略不保证捕获两次采样之间的每一次换挡。
+
+**瞬时油耗是可选实测量。** 在车速 ECU 的 Mode 01 支持掩码逐页明确允许时才读 `015E`；同一来源的 `41 5E A B` 燃油率为 `(256 × A + B) × 0.05 L/h`。仪表按 `100 × 燃油率 / 车速(km/h)` 显示 `L/100km`，保留一位小数。速率和速度必须属于同一 LIVE 会话、同一 ECU，并各自在 1.5 秒内；低于 10 km/h、无支持位、无正应答、数据过期或超出合理域时隐藏。不用 MAF、假定空燃比或 RPM 代算。车辆原厂仪表能显示油耗，不代表其标准 OBD 接口一定公开 5E；当前两份实车记录都没有足以确认该 PID 的能力链与正应答。
+
+DEMO 由用户进入，可用手动输入和 40 秒序列。LIVE 断连、无 ECU 数据、读取超时均不会填入 DEMO 值。真实挡位和刹车信号仅承认可信响应。此流程只读，不清除 DTC、不控制执行器、不编码或刷写。
+
+设置中的会话日志可查看和手动分享。日志用于对照 BLE 阶段、ELM 请求响应、ECU 选择、重连和字段过期。离线回放覆盖解析与状态合同，真实 Vgate 与车辆测试须按设备验收流程另行记录。见 [06_ACCEPTANCE.md](06_ACCEPTANCE.md)。

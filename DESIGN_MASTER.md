@@ -1,4 +1,6 @@
-# JAKE DRIVE · CINEMATIC PURE · FINAL DESIGN MASTER
+# JAKE DRIVE · CINEMATIC PURE · HISTORICAL DESIGN MASTER
+
+This is the original Metal shot and art specification. The current SwiftUI and AVFoundation app follows the engineering entry point in [START_HERE.md](START_HERE.md).
 
 ## Product
 JAKE DRIVE is Jake's iPhone-only landscape OBD cockpit for a green MINI F56. PURE is a real-time cinematic shot, not a conventional dashboard: centered hero speed, tiny gear badge, small green companion car on the lower-right roadway, wet arched tunnel, and dark binary rain derived from the UTF-8 bytes of “一路平安”.

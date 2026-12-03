@@ -20,10 +20,14 @@ final class GearDecoderTests: XCTestCase {
     }
     func testDriveGearsFromLog() {
         // (position byte, expected forward gear) — all observed in D driving.
-        let cases: [(UInt8, Int)] = [(3, 1), (4, 2), (5, 3), (6, 4), (7, 5), (8, 6), (9, 7)]
+        let cases: [(UInt8, Int)] = [(3, 1), (4, 2), (5, 3), (6, 4), (7, 5), (8, 6)]
         for (a, g) in cases {
             XCTAssertEqual(F56GearDecoder.decode(payload: [0x62, 0xDA, 0x2E, a, 0x03]), .forward(g), "A=\(a)")
         }
+    }
+    func testSeventhGearPredicted() {
+        // Like N, D7 is inferred from the enum, not a Dec 1 on-car sample.
+        XCTAssertEqual(F56GearDecoder.decode(payload: [0x62, 0xDA, 0x2E, 0x09, 0x03]), .forward(7))
     }
     func testOutOfRangePositionRejected() {
         XCTAssertNil(F56GearDecoder.decode(payload: [0x62, 0xDA, 0x2E, 0x0A, 0x03]))

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Generate iOS AppIcon PNGs from deterministic vector geometry; no external font."""
+"""Recreate historical vector icon prototypes in a scratch checkout.
+
+This overwrites AppIcon.appiconset. The app builds with the checked-in icon art.
+"""
 from pathlib import Path
 import json
 from PIL import Image, ImageDraw, ImageFilter

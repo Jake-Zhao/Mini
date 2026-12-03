@@ -1,11 +1,8 @@
-# 00 · 最终决策
+# 00 · 产品与工程决策
 
-- iPhone-only；横屏左右；PURE默认。
-- Hero speed可见轮廓正中；无km/h、无转速、无参数卡、无米字旗、无常驻导航。
-- Gear小徽标位于speed右下；车辆小且位于右下道路。
-- 视觉基准：Reference/APPROVED.png；只能更好，不能退化。
-- 原生SwiftUI + MTKView + Metal。WebView/HTML不属于产品路径。
-- 上半部二进制雨实际来源为“一路平安”的UTF-8 bits。
-- 0km/h停止所有装饰运动；速度驱动空间运动和曝光位移。
-- Speed/Gear最后全分辨率绘制，永不进入背景blur/DOF/bloom/history。
-- 真实gear/brake未知就保持unknown，不推断。
+- iPhone 应用支持竖屏和左右横屏，SwiftUI 负责界面，AVFoundation 负责视频。
+- 竖屏车速上置；挡位锚定速度区右下、不随位数变化。驾驶画面保留可信的转速与可选油耗，连接详情在双击控制台。
+- 默认背景是随包的欧洲视频。横屏按有效车速切换常态与 rush，竖屏使用自己的循环。选用相册媒体和恢复欧洲预设均按方向独立处理。
+- Barlow Condensed SemiBold 为默认，普通驾驶舱另可选 Chakra Petch SemiBold。反射 HUD 固定用 Barlow。每种样式用同一图集绘制车速与挡位，最后合成在视频或相册背景之上。
+- 启动进入 LIVE，按会话和时效显示 BLE/OBD 读数，无效读数保持未知。DEMO 由用户主动选择并明确标识，断连和超时保持当前模式。
+- 工程、资源与 Core 检查分别提供构建合同证据。画面、设备运行与实车数据有独立的验收结论。具体要求见 [06_ACCEPTANCE.md](06_ACCEPTANCE.md)。

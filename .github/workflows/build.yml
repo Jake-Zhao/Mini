@@ -4,44 +4,45 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   core-and-contracts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install contract checker dependencies
+        run: |
+          python3 -m pip install --only-binary=:all: -r tools/requirements-check.txt
+      - name: Check project, plist, scheme and shipped assets
+        run: |
+          python3 tools/check_project.py
+          python3 tools/check_assets.py
+      - name: Check immutable art master provenance
+        run: python3 tools/check_assets.py --sources-only
       - uses: swift-actions/setup-swift@v2
         with:
-          swift-version: "6.0"
+          swift-version: '6.0'
       - name: Swift core
         run: swift test --package-path Core
-      - name: Source and render contracts (asset-independent)
-        run: python3 tools/check_project.py
-      - name: Art master status
-        shell: bash
-        run: |
-          if [[ -f Source/Vehicle/car_master.png && -f Source/Vehicle/rear_original.png && -f Reference/APPROVED.png ]]; then
-            echo 'Art masters are present in this checkout.'
-          else
-            echo 'BLOCKED: Binary art masters were distributed separately; see Source/Vehicle/README.md.'
-            echo 'This job tests source contracts only; native rendering was NOT validated.'
-          fi
-  native-with-art:
-    if: github.event_name == 'workflow_dispatch'
+
+  ios-simulator-build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Require complete approved image masters
+      - name: Navigation contracts (synthetic inputs, no vendor credentials)
+        run: swift test --package-path IntegratedNavigation
+      - name: Build the iOS app for a generic simulator destination
         run: |
-          for file in Source/Vehicle/car_master.png Source/Vehicle/rear_original.png Reference/APPROVED.png; do
-            test -f "$file" || { echo "::error::Missing $file. Import JAKE_DRIVE_CINEMATIC_FINAL.zip and commit the approved masters."; exit 1; }
-          done
-      - name: Install image compiler
-        run: python3 -m pip install -r tools/requirements.txt
-      - name: Compile verified GPU images
+          xcodebuild -project JakeDriveMetal.xcodeproj -scheme JakeDriveMetal \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/jake-drive-build" CODE_SIGNING_ALLOWED=NO build
+      - name: Check the built application and copied resources
         run: |
-          python3 tools/build_assets.py
-          python3 tools/build_app_icons.py
-          python3 tools/check_assets.py
-          python3 tools/make_project.py
-      - name: Build simulator application (not device performance validation)
-        run: xcodebuild -project JakeDriveMetal.xcodeproj -scheme JakeDriveMetal -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          python3 tools/check_project.py --app-bundle \
+            "$RUNNER_TEMP/jake-drive-build/Build/Products/Debug-iphonesimulator/JakeDriveMetal.app"

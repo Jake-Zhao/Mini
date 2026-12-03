@@ -43,7 +43,7 @@ public enum ELMFrameParser {
     }
 
     public static func parse(line: String) -> Frame? {
-        let hex = line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let hex = line.filter { !$0.isWhitespace }.uppercased()
         guard hex.count >= 7, hex.count % 2 == 1 else { return nil }
         let id = String(hex.prefix(3))
         guard id.allSatisfy({ $0.isHexDigit }) else { return nil }
@@ -68,7 +68,7 @@ public enum ELMFrameParser {
 
     /// All parseable frames in a raw ELM response (lines separated by CR/LF).
     public static func frames(in response: String) -> [Frame] {
-        response.split(whereSeparator: { $0 == "\r" || $0 == "\n" }).compactMap { parse(line: String($0)) }
+        response.split(whereSeparator: \.isNewline).compactMap { parse(line: String($0)) }
     }
 }
 

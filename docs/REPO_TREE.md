@@ -1,77 +1,18 @@
-# Clean repository tree and asset roles
+# 工程、运行资源和历史资料
 
-```text
-Mini/
-├── .github/workflows/build.yml       source contracts; manual macOS native/art gate
-├── App/
-│   ├── Assets.xcassets/               AppIcon metadata; PNGs compiled by tools/build_app_icons.py
-│   ├── Info.plist                      iPhone-only, landscape both directions
-│   ├── JakeDriveMetalApp.swift         SwiftUI shell / developer controls
-│   ├── LabModel.swift                  explicitly marked DEMO source
-│   └── MetalHost.swift                 SwiftUI ↔ MTKView adapter
-├── Core/
-│   ├── Package.swift
-│   ├── Sources/JakeCore/               Telemetry, OBD decoder contract, motion, layout, scene geometry
-│   └── Tests/JakeCoreTests/            58 deterministic Linux-compatible Swift tests
-├── Renderer/
-│   ├── JakeRenderer.swift             Metal pass scheduler
-│   ├── RenderTargets.swift            offscreen HDR targets
-│   ├── RenderTypes.swift              224-byte uniforms and sprite/particle layouts
-│   ├── SceneSettings.swift            typed camera / optics settings
-│   ├── TextureStore.swift             validated .jtex loader + mipmaps
-│   └── Shaders/
-│       ├── JakeShaders.metal           environment, shutter, spray, HDR → display, sharp glyphs
-│       ├── SceneCore.inc               scene rays, road/wall materials, reflection sampling
-│       └── ShaderTypes.h
-├── Source/
-│   ├── Vehicle/
-│   │   ├── car_master.png              source archive; NOT PURE runtime actor
-│   │   ├── rear_original.png           archival source pose reference
-│   │   ├── registration.json           authoring/coverage registration
-│   │   └── README.md                   source master identity
-│   ├── Materials/recipe.json           deterministic road/wall/noise inputs
-│   └── Typography/metrics.json         generator metadata; no external font files
-├── Reference/
-│   └── APPROVED.png                    REQUIRED 1774×887 visual gate + car-camera art source
-├── Config/
-│   ├── scene.json                      authoritative lens, wet-road and vehicle staging
-│   └── render_graph.json               render pass data contract
-├── Resources/
-│   ├── Config/{scene,assets,glyphs}.json  runtime manifest (compiler refreshes)
-│   └── Art/                            14 PNG + 14 JTX derived textures (compiler output, ignored)
-├── tools/
-│   ├── build_assets.py                 deterministic high-resolution asset pipeline
-│   ├── build_app_icons.py              no-font app icon generator
-│   ├── check_assets.py                 integrity, JTX, premultiplied alpha, glyph bounds
-│   ├── check_project.py                plist/project/UTF-8 shader and camera contracts
-│   ├── import_art_masters.py           one-command verified art ZIP import
-│   ├── make_project.py                 deterministic Xcode project generation
-│   └── requirements.txt                offline image-compiler libraries
-├── JakeDriveMetal.xcodeproj/
-├── README.md
-├── START_HERE.md
-├── DESIGN_MASTER.md
-├── LAUNCH_PROMPT.md
-├── SOURCE_RIGHTS.md
-└── DELIVERY_STATUS.md
-```
+| 位置 | 当前用途 |
+| --- | --- |
+| `App/` | SwiftUI 驾驶舱、设置、字形、相册导入、AVFoundation 播放和 CoreBluetooth 连接。Info.plist 支持竖屏、左右横屏并登记两款字体。 |
+| `Core/` | JakeCore Swift Package 和独立 XCTest。包含遥测、ELM 成帧、OBD 轮询、挡位解码及日志。保留仍有测试的场景数学。 |
+| `BundledAssets/{Video,VideoPortrait,Fonts}/` | 当前应用复制的字形、欧洲视频、可选字体和 OFL 通知。AppIcon 在 `App/Assets.xcassets/`。 |
+| `JakeDriveMetal.xcodeproj/` | iOS 应用目标、JakeCore 本地依赖和共享 scheme，由 `tools/make_project.py` 生成。 |
+| `tools/check_project.py` 与 `tools/check_assets.py` | 工程与打包检查，当前运行资源合同，以及独立的艺术母版验证。 |
+| `.github/workflows/build.yml` | Core 与静态合同，通用 iOS 模拟器构建及应用包检查。 |
+| `Source/`、`Reference/`、`Review/`、`Config/` | 原始照片、批准图、制作元数据、图层评审、相机标定和旧渲染设计。 |
+| `ART_FILES.json`、`DESIGN_MASTER.md`、`DELIVERY_STATUS.md`、`RECOVERY_20261130.md`、`REBUILD_20261201.md`、`PARITY_20261201.md`、`docs/08_ENVIRONMENT_REPAIR.md` | 历史资产清单、设计与交付证据。验收结果只对应记录中的版本与日期。 |
 
-## Why no binary GPU caches in Git?
-`Resources/Art/*.jtex` includes tens of MiB of RGBA16F cache bytes, which are deterministic build products. The compiler generates them from authentic master artwork and material/typography recipes. This keeps the public source Git tree reviewable and avoids duplicated, divergent caches.
+## 退出构建流程的内容
 
-The **three image masters** are *not* generable from procedural recipes. They are supplied exactly, with SHA-256 validation, in `JAKE_DRIVE_CINEMATIC_FINAL.zip`. The GitHub connection used here could write UTF-8 and Git objects but did not expose a reliable local-byte-to-Git blob transfer for large images; they have **not** been uploaded to this repo. Import them before compiling runtime art. Do not claim the repository is self-contained until they are committed.
-
-## Last checked
-- Swift core: 58 tests passed on Linux Swift 6.2.1, with the camera and car proxy aligned to the shot bible.
-- Pixel asset pipeline: 11 JTX texture payloads, 15 glyphs and required-source hashes passed offline checks.
-- Xcode project file: regenerated and passed `plutil -lint` on the available environment.
-- Xcode/iPhone/real OBD: NOT RUN.
-- Visual quality vs approved image: NOT ACCEPTED without native Metal evidence.
-
-
-## 2026-10-28 · Canonical car pipeline
-- `tools/build_road_car_from_approved.py` extracts only the right-side companion car from `Reference/APPROVED.png`; it writes the exact-pose normal/brake art, wheel wake, shadow, lamp emissions and `Source/Vehicle/runtime_registration.json`.
-- `tools/build_assets.py` calls that single builder; the obsolete studio-angle runtime builder has been removed.
-- The 14 runtime textures include `car_cruise`, `car_brake`, `car_wake`, `contact_shadow`, and rear-lamp light masks. The rest of the previously approved art is unchanged.
-- `Renderer/JakeRenderer.swift` and `Renderer/Shaders/JakeShaders.metal` use identical `carRect` and contact anchors across cruise/brake. At 0 km/h, new photo wake is suppressed.
-- Before shipping, inspect actual iOS Metal frames. A browser or Python composite does not count as native GPU acceptance.
+- `ac27884` 已移除 `Renderer/`、`MetalHost.swift` 和原 `Resources/Art`、`Resources/Config` 运行引用。现有资源阶段复制 `BundledAssets` 的三个子目录和 AppIcon。依赖被移除渲染器的 `.github/workflows/publish-companion-art.yml` 自动生成与提交步骤已退役。历史制作脚本及输出样例保留，仍可在临时目录重建。见 [艺术原件说明](../ART_BUNDLE_README.md)。
+- 先前随包的 `Pure/` 旧背景、叠层、数字与挡位 PNG、裁剪尺寸清单均已退出应用。恢复证据仍可从历史版本查阅；当前驾驶舱和 HUD 不消费旧贴图。
+- `App/Assets.xcassets/PortraitBackground.imageset/` 是 `f4488ed` 时使用的静帧兜底。竖屏现与横屏共用视频或相册路径，兜底为随 `VideoPortrait/` 发布的欧洲视频或同方向静帧。旧静帧目录已从当前资源目录移除，历史版本仍保留原图。

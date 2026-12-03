@@ -1,47 +1,18 @@
-# 01 · 单镜头伴行车、压水与接地一致性合同
+# 01 · 运行资源与艺术原件
 
-## 不允许重新混用角度
+当前 Xcode 目标复制 `BundledAssets` 中明确列出的三个目录，并编译 AppIcon 资源目录。
 
-iPhone PURE 的唯一运行车图来源为已经获确认的 `Reference/APPROVED.png`（1774×887）。旧 `Source/Vehicle/car_master.png` 及 `rear_original.png` 完整保留为原始资料，但它们**不再参与这套 iPhone 运行车辆的投影**。已经批准的隧道、数字字形、二进制雨与色彩方案均保持不变。
+| 应用内路径 | 内容与消费者 |
+| --- | --- |
+| `Video/` | 横屏欧洲 `bg_eu_idle.mp4`、`bg_eu_rush.mp4` 和静帧 `bg_eu_still.jpg`。 |
+| `VideoPortrait/` | 竖屏欧洲 `portrait_bg_eu.mp4` 和静帧 `portrait_bg_eu_still.jpg`，显示比例 9:16。 |
+| `Fonts/` | 用户批准的 Barlow Condensed SemiBold、Chakra Petch SemiBold、对应原始 SIL OFL 1.1 与来源说明。`App/Info.plist` 声明两个 TTF。 |
+| `App/Assets.xcassets` | iPhone 和商店 AppIcon，构建直接使用检出的 PNG。 |
 
-资产仅由 `tools/build_grounded_vehicle.py` 和 `tools/build_companion_states.py` 生成，入口为 `tools/build_assets.py`，不存在第二个可竞争的车辆生产路径。
+`tools/check_assets.py` 默认检查上表资源的完整性，读取 PNG 像素与尺寸、解码全部视频帧、检查静帧与视频的比例、核对字体与许可的 SHA-256。工程与 `.app` 的检查验证资源的实际复制位置和内容。相册自选媒体由系统选择器导入应用私有存储，和构建时的资源分开。导入时保留已选背景直至新文件确认可用。自选背景播放失败时，应用为该方向显示欧洲预设并保留原文件。
 
-## 相机与图像的可检查标定
+## 独立艺术档案
 
-- approved 原始坐标裁剪：`[1330,470,1740,730]`（宽 410、高 260）
-- 保持相同长宽比的运行纹理：`1230×780`
-- 相机：`tanHalfFOV=.30, eyeHeight=1.22, horizon=.61`
-- 车辆代理：`x=5.77 m, z=13.00 m, proxyWidth=3.61 m, localContactY=.806`
-- 预期投影框（1774×887）：左约 1330、顶约 470、宽约 410、高约 260 像素
-- 明确可见的两个轮胎接地点：前轮 `(1398,659)`、后轮 `(1532,675)`
-- 贴图坐标接地点：`(.1659,.7269)` 与 `(.4927,.7885)`
+`Reference/APPROVED.png`、`Source/Vehicle/car_master.png` 和 `rear_original.png` 保留为原始艺术资料。`tools/check_assets.py --sources-only` 检查三张图片的原始哈希、尺寸和车身母版透明度。照片与字体权利记录见 [SOURCE_RIGHTS.md](../SOURCE_RIGHTS.md)。
 
-这些参数从**同一场景的像素**和虚拟相机投影互相标定；是摄影代理的美术空间，不是 MINI 实测车长或真实三维车辆模型。严禁再次使用第三个虚构轮胎接点。
-
-## 生成的独立纹理
-
-- `car_body`：已分离的车身蒙版，不包含整张路面。
-- `car_cruise`：普通尾灯状态，车身其它像素不变。
-- `car_brake`：同一车身、同一 Alpha、同一镜头，只改变两处尾灯像素。
-- `car_wake`：从原 approved 路面中两个轮胎接地点附近**提取的真实照片水花亮部**；停车时不显示，跟车速调整叠加权重。
-- `brake_emission` / `brake_halo`：尾灯光在湿地面的红色漏光与局部辉光，不改变车辆姿态。
-- `contact_shadow`：两个实测图像接地点的道路吸收遮罩。
-- `Resources/Art/*.jtex`：由本包素材编译的线性预乘 RGBA16F 运行缓存，不单独作为源图维护。
-
-正式渲染始终只显示一辆车；`HUDState.brakeOn` 仅选择 `car_cruise` 或 `car_brake`。
-
-## Metal 处理顺序
-
-1. 依据车速和镜头渲染已有场景及 G-buffer（深度、surface ID）。
-2. 将车轮接地阴影限制在 G-buffer 标识为**道路**的像素，不能画到墙面／背景。
-3. 从两个接地点以下采样已选车辆纹理的扭曲低亮度镜像，并在刹车时增加红光反射。
-4. 在真正有正向行驶速度时叠加 `car_wake`；0 km/h／失效停止新增喷溅。
-5. 使用单一 `carRect` 绘制选中的车身状态（无姿态跳变）；渲染尾灯局部 halo。
-6. GPU 雾滴的发射世界坐标来自两个车轮的逆投影深度，不随机分布到车顶或第三个轮胎。
-7. **最后**绘制清晰车速及挡位，不进入场景模糊或后期。
-
-## 验收边界
-
-自动测试必须证明：两状态 Alpha 完全一致、车身/车牌/轮胎等非尾灯颜色一致、喷溅非空、相机投影框贴合批准图、所有附属层共用同一 UV／接地锚点。GitHub Actions 通过不代表已经在 iPhone 15 Pro 上达到“真实流体”或影视后期质量；这是有照片证据、速度约束的合成及粒子近似，**不是 CFD、水面模拟或完整 3D 车体扫描**。
-
-若要达到摄影机自由移动仍物理精确的级别，后续须采集多角度汽车与真实 PBR / 相机信息，而不是继续手动平移车辆 PNG。
+历史 Metal 艺术制作可用 `tools/build_assets.py` 从批准图重建同镜头 `car_cruise`、`car_brake` 与轮胎接地点配套层，并输出 PNG/JTX。批准图的车身裁剪为 `[1330,470,1740,730]`，两个轮胎接点为 `(1398,659)` 和 `(1532,675)`。这些是单镜头照片代理的标定与作者设定，包含线性预乘纹理要求。制作时保持完整轮廓和两态 Alpha，尾灯之外像素保持一致。生成与离线核验留在临时目录中的检出，详见 [Source/Vehicle/README.md](../Source/Vehicle/README.md)。

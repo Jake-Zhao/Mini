@@ -1,0 +1,4 @@
+MINI_AMAP_IOS_KEY =
+MINI_COMMUTE_MORNING_QUERY =
+MINI_COMMUTE_EVENING_QUERY =
+#include? "../LocalOnly/Personal.xcconfig"

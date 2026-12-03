@@ -1,12 +1,6 @@
-# 07 · Luna执行协议
+# 07 · 开发与交付顺序
 
-不要重设计。先读DESIGN_MASTER.md、批准图和素材审计，再编译现有工程。
-
-顺序：
-1. 运行离线生成/测试。
-2. 在Mac/Xcode修真实编译问题，不改设计掩盖错误。
-3. iPhone 15 Pro DEMO验证0/20/72/88/100/128、gear、brake、debug G-buffer。
-4. 视觉未达到批准图，不进入BLE。
-5. 视觉通过后实现LiveTelemetrySource和CoreBluetooth/ELM。
-
-性能降级：背景分辨率→采样/blur→particles→bloom→fps。HUD最后，不降低清晰度。所有未执行项写NOT RUN。
+1. 以当前工作树和工程入门为准，先运行离线检查与 Core 测试。切换 App 源文件或资源组后，集中更新生成的 `.pbxproj` 和共享 scheme。见 [START_HERE.md](../START_HERE.md)。
+2. CI 对通用 iOS 模拟器目标编译 SwiftUI + AVFoundation 应用，并验证构建产物的资源与 Info.plist。
+3. 如获准执行运行验收，先核对精确 `iPhone 15 Pro` 与获准 UDID，再按横屏、竖屏和字体矩阵取证。实体设备和实车 LIVE 验收单独授权。见 [06_ACCEPTANCE.md](06_ACCEPTANCE.md)。
+4. 分别列出已执行的静态、构建、画面及实车结果，附相应证据和未执行项。历史审美基准与交付记录保留在原处。

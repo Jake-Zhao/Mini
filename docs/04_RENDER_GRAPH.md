@@ -1,12 +1,8 @@
-# 04 · Metal Render Graph
+# 04 · SwiftUI 驾驶舱合成
 
-1. Scene/G-buffer：scene HDR；motionDepth(xy shutter displacement / z axial depth / w surface id)；material(roughness/wetness/object id)。
-2. Exposure/motion：默认时间积分；非积分路径才允许gather blur。
-3. Optional far DOF：默认关，背景专用。
-4. Environment：binary rain → contact → car → proxy reflection → brake emission/halo。
-5. GPU spray：移动时启用，必须深度/车体silhouette rejection。
-6. Bloom：环境quarter-res，可热降级关闭。
-7. Tone map：ACES-like→sRGB drawable。
-8. Sharp HUD：left streak→badge→speed→gear，全分辨率。
+1. `JakeDriveMetalApp` 建立 `LabModel` 与 `CockpitMediaStore`。`CockpitView` 把当前读数、已选字形、场景活跃状态传给 `VideoCockpitView`。
+2. 驾驶舱按安全区尺寸确定横屏或竖屏。`CockpitBackgroundView` 在背景层铺满屏幕，通过 `AVPlayerLayer` 显示循环视频，或用 ImageIO 解码的照片。欧洲视频由方向和车速区间选取。
+3. `CockpitForeground` 以内边距和系统安全区布置状态、速度、右下挡位和右上设置按钮。布局先测量状态区域，再给主速度留空间，长状态或大字体超出时可滚动。
+4. `CockpitGlyphRun` 从选定样式的图集中绘制车速与挡位。媒体裁剪、静帧和视频切换在背景层完成，HUD 在其上独立合成。照片和视频中已有的车辆轮廓随背景构图显示。
 
-Debug必须保留Beauty/Depth/Motion/Roughness/Wetness/ObjectID。
+原有 Metal 按 `ac27884` 退出应用目标，历史渲染图和艺术资料见 [DESIGN_MASTER.md](../DESIGN_MASTER.md)。
