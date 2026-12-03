@@ -19,7 +19,6 @@ final class CockpitDisplayController: ObservableObject {
     private var observers: [AnyCancellable] = []
     private var sceneActive = false
     private var phaseActive = false
-    private var live = true
 
     func attach(to nextWindow: UIWindow?) {
         guard let nextWindow, let nextScene = nextWindow.windowScene else {
@@ -92,11 +91,6 @@ final class CockpitDisplayController: ObservableObject {
         refreshContext()
     }
 
-    func setLive(_ live: Bool) {
-        self.live = live
-        refreshContext()
-    }
-
     func openControls() { change { $0.openControls() } }
 
     var cockpitProjectionAvailable: Bool {
@@ -114,9 +108,9 @@ final class CockpitDisplayController: ObservableObject {
         return session.cockpitEntry(top: top, calibration: calibration(for: .init(top: top)))
     }
 
-    func enterHUDFromCockpit(isLive: Bool) {
-        // Re-read the mode, window and mount at recognition time.
-        setLive(isLive)
+    func enterHUDFromCockpit() {
+        // Re-read the window and mount at recognition time.
+        refreshContext()
         let top = selectedTop
         change { _ = $0.enterFromCockpit(top: top, calibration: calibration(for: .init(top: top))) }
     }
@@ -192,7 +186,7 @@ final class CockpitDisplayController: ObservableObject {
         let context = WindshieldHUDSession.Context(
             isActive: phaseActive && sceneActive && window?.isKeyWindow == true,
             hasBuiltInDisplay: builtInScreen != nil && scene?.screen === builtInScreen,
-            orientation: orientation, isLive: live,
+            orientation: orientation,
             highBrightnessAllowed: !process.isLowPowerModeEnabled &&
                 (process.thermalState == .nominal || process.thermalState == .fair)
         )

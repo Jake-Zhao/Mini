@@ -18,6 +18,8 @@ private final class CockpitHUDDisplay {
     var readings = Readings()
     var fuelLPer100Km: Double?
     var reflection = WindshieldHUDReadout.unknown
+    /// DEMO's synthetic route only. Real guidance stays with the navigation controller.
+    var demoGuidance = WhiteBladeGuidance.empty
 }
 
 @MainActor
@@ -28,6 +30,7 @@ final class LabModel: ObservableObject {
     @Published private(set) var gear = "D3"
     @Published private(set) var autoCycle = false
     @Published private(set) var invalidSpeed = false
+    @Published private(set) var demoNavigation = true
     private let hud = CockpitHUDDisplay()
 
     var hudSpeedKph: Double? { hud.readings.speedKph }
@@ -35,6 +38,7 @@ final class LabModel: ObservableObject {
     var hudFuelLPer100Km: Double? { hud.fuelLPer100Km }
     var spokenRPM: String { hud.readings.rpm.map(String.init) ?? "-" }
     var reflectedReadout: WindshieldHUDReadout { hud.reflection }
+    var demoGuidance: WhiteBladeGuidance { hud.demoGuidance }
     @Published private(set) var liveEnabled = true
     @Published private(set) var connectionStatus = "等待蓝牙就绪…"
     @Published private(set) var adapterOptions = VgateOBDSource.AdapterOptions()
@@ -45,6 +49,9 @@ final class LabModel: ObservableObject {
     private var active = false
     private var demoElapsed = 0.0
     private var lastTick: Double?
+    private var demoRoute = WhiteBladeDemoRoute()
+    private var routeTick: Double?
+    private var controlsOpen = false
     private let liveSource = VgateOBDSource()
     private var liveEvents: Task<Void, Never>?
     private var latestLive: Telemetry?
@@ -66,6 +73,7 @@ final class LabModel: ObservableObject {
         guard on != liveEnabled else { return }
         liveEnabled = on
         lastTick = nil
+        routeTick = nil
         setConnectionStatus(on ? "等待蓝牙就绪…" : "演示模式 · 不连接蓝牙")
         updateLiveDemand(reason: "manual mode change")
         updateTimer()
@@ -114,9 +122,9 @@ final class LabModel: ObservableObject {
     }
 
     private func updateTimer() {
-        // Manual DEMO is event-driven. LIVE still ticks without new packets so
-        // each field can expire; the time-based DEMO sequence shares that timer.
-        guard active, liveEnabled || autoCycle else {
+        // Manual DEMO without a route is event-driven. LIVE still ticks without new
+        // packets so each field can expire; the DEMO sequence and route share that timer.
+        guard active, liveEnabled || autoCycle || demoNavigation else {
             timer?.invalidate()
             timer = nil
             return
@@ -136,6 +144,7 @@ final class LabModel: ObservableObject {
         guard value != active else { return }
         active = value
         lastTick = nil
+        routeTick = nil
         updateTimer()
         updateLiveDemand(reason: value ? "scene active" : "scene inactive/background")
         refreshHUD()
@@ -180,6 +189,29 @@ final class LabModel: ObservableObject {
         refreshHUD()
     }
 
+    func setDemoNavigation(_ enabled: Bool) {
+        guard demoNavigation != enabled else { return }
+        demoNavigation = enabled
+        if enabled { demoRoute.reset() }
+        routeTick = nil
+        updateTimer()
+        refreshHUD()
+    }
+
+    /// The simulated route holds still while the console covers the driving face.
+    func setControlsOpen(_ open: Bool) {
+        guard controlsOpen != open else { return }
+        controlsOpen = open
+        routeTick = nil
+        refreshHUD()
+    }
+
+    func restartDemoRoute() {
+        demoRoute.reset()
+        routeTick = nil
+        refreshHUD()
+    }
+
     func setDemoSpeedUnknown(_ unknown: Bool) {
         guard invalidSpeed != unknown else { return }
         invalidSpeed = unknown
@@ -199,15 +231,16 @@ final class LabModel: ObservableObject {
     }
 
     private func refreshHUD() {
-        let resolved = active && liveEnabled ? latestLive?.resolve(at: CACurrentMediaTime()) : nil
-        // Reuse the same session and expiry check, and notify the reflected
-        // readout only for visible speed/gear changes (not RPM updates).
-        let reflection = WindshieldHUDReadout(live: resolved)
-        if reflection != hud.reflection { hud.reflection = reflection }
+        let now = CACurrentMediaTime()
+        let resolved = active && liveEnabled ? latestLive?.resolve(at: now) : nil
         // The cockpit renders tenths. Repeated packets with the same display value stay quiet.
         let fuel = resolved?.fuelLPer100Km.map { ($0 * 10).rounded() / 10 }
         if fuel != hud.fuelLPer100Km { hud.fuelLPer100Km = fuel }
-        guard active else { return }
+        guard active else {
+            routeTick = nil
+            publish(reflection: .unknown, demoGuidance: .empty)
+            return
+        }
         let next: Readings
         if liveEnabled {
             if let resolved {
@@ -217,7 +250,6 @@ final class LabModel: ObservableObject {
                 next = Readings()
             }
         } else if autoCycle {
-            let now = CACurrentMediaTime()
             if let previous = lastTick { demoElapsed += max(0, now - previous) }
             lastTick = now
             let sample = DemoCycle.sample(time: demoElapsed).resolve(at: demoElapsed)
@@ -227,5 +259,24 @@ final class LabModel: ObservableObject {
             next = Readings(speedKph: value, gear: manualGear)
         }
         if next != hud.readings { hud.readings = next }
+
+        guard !liveEnabled else {
+            // Reuse the same session and expiry check, and notify the reflected
+            // readout only for visible speed/gear changes (not RPM updates).
+            publish(reflection: WindshieldHUDReadout(live: resolved), demoGuidance: .empty)
+            return
+        }
+        if demoNavigation && !controlsOpen {
+            // The route moves at the displayed DEMO speed, in metres per second.
+            if let previous = routeTick { demoRoute.advance(speedKph: next.speedKph, seconds: now - previous) }
+            routeTick = now
+        }
+        publish(reflection: WindshieldHUDReadout(demo: next.speedKph, gear: next.gear),
+                demoGuidance: demoNavigation ? demoRoute.guidance : .empty)
+    }
+
+    private func publish(reflection: WindshieldHUDReadout, demoGuidance: WhiteBladeGuidance) {
+        if reflection != hud.reflection { hud.reflection = reflection }
+        if demoGuidance != hud.demoGuidance { hud.demoGuidance = demoGuidance }
     }
 }

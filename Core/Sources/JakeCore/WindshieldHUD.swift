@@ -1,14 +1,17 @@
 import Foundation
 
-/// Only resolved LIVE values cross into the reflected readout. The parking
-/// calibration artwork is separate from telemetry.
+/// A LIVE readout takes only resolved LIVE telemetry. A DEMO readout is marked
+/// so the HUD labels it and it never pairs with real guidance. The parking
+/// calibration artwork is separate from both.
 public struct WindshieldHUDReadout: Equatable {
     public static let unknown = Self(live: nil)
 
     public let speedKph: Int?
     public let gear: Gear
+    public let isDemo: Bool
 
     public init(live: HUDState?) {
+        isDemo = false
         guard let live, live.origin == .live else {
             speedKph = nil
             gear = .unknown
@@ -16,6 +19,13 @@ public struct WindshieldHUDReadout: Equatable {
         }
         speedKph = live.speedKph.flatMap { (0...255).contains($0) ? Int($0.rounded()) : nil }
         gear = live.gear
+    }
+
+    /// Values the user picked or the DEMO sequence produced, never vehicle data.
+    public init(demo speedKph: Double?, gear: Gear) {
+        isDemo = true
+        self.speedKph = speedKph.flatMap { (0...255).contains($0) ? Int($0.rounded()) : nil }
+        self.gear = gear
     }
 
     public var speedText: String { speedKph.map(String.init) ?? "-" }
@@ -128,20 +138,19 @@ public struct WindshieldHUDSession: Equatable {
         public let isActive: Bool
         public let hasBuiltInDisplay: Bool
         public let orientation: WindshieldHUDOrientation?
-        public let isLive: Bool
         public let highBrightnessAllowed: Bool
 
+        /// LIVE and DEMO both project. The readout and guidance carry their own source.
         public init(isActive: Bool = false, hasBuiltInDisplay: Bool = false, orientation: WindshieldHUDOrientation? = nil,
-                    isLive: Bool = true, highBrightnessAllowed: Bool = true) {
+                    highBrightnessAllowed: Bool = true) {
             self.isActive = isActive
             self.hasBuiltInDisplay = hasBuiltInDisplay
             self.orientation = orientation
-            self.isLive = isLive
             self.highBrightnessAllowed = highBrightnessAllowed
         }
     }
 
-    public enum Pause: Equatable { case focus, controls, display, orientation, demo, power }
+    public enum Pause: Equatable { case focus, controls, display, orientation, power }
     public enum Stage: Equatable {
         case cockpit, calibration(WindshieldHUDMount), projection(WindshieldHUDCalibration), paused(Pause)
     }
@@ -172,7 +181,6 @@ public struct WindshieldHUDSession: Equatable {
 
     private var projectionBlocker: Pause? {
         if let calibrationBlocker { return calibrationBlocker }
-        guard context.isLive else { return .demo }
         return context.highBrightnessAllowed ? nil : .power
     }
 
@@ -246,14 +254,16 @@ public struct WindshieldHUDSession: Equatable {
 }
 
 /// The camera fields are already scoped to one confirmed point ahead on the
-/// active route by the guidance producer. A road limit alone cannot arm this warning.
+/// active route by the guidance producer. A road limit alone cannot arm this warning,
+/// and LIVE speed never pairs with a simulated camera (or DEMO speed with a real one).
 public struct WhiteBladeCameraWarning: Equatable {
     public struct Event: Equatable {
         fileprivate let id: String
         public let limitKph: Int
 
         public init?(readout: WindshieldHUDReadout, guidance: WhiteBladeGuidance) {
-            guard let id = guidance.cameraID, let limit = guidance.cameraLimitKph,
+            guard readout.isDemo == guidance.isSimulated,
+                  let id = guidance.cameraID, let limit = guidance.cameraLimitKph,
                   let speed = readout.speedKph, speed > limit else { return nil }
             self.id = id
             limitKph = limit

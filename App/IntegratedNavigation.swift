@@ -132,7 +132,7 @@ private struct NavigationConsole: View {
             if let problem = model.access.configurationProblem {
                 Text(problem.label).foregroundStyle(.secondary)
             } else if !model.isLive {
-                Text("真实导航在驾驶舱 LIVE 模式下可用。").foregroundStyle(.secondary)
+                Text("真实导航在驾驶舱 LIVE 模式下可用。DEMO 可在控制台开启「模拟导航」。").foregroundStyle(.secondary)
             } else {
                 Text(model.run.phase.label)
             }

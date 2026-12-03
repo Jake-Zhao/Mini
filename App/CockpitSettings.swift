@@ -39,6 +39,7 @@ struct CockpitSettingsView: View {
                     }
                 } else {
                     demoSection
+                    demoNavigationSection
                 }
                 Section {
                     NavigationLink(value: CockpitSettingsRoute.windshieldHUD) {
@@ -130,6 +131,22 @@ struct CockpitSettingsView: View {
         }
         if options.boundID != nil {
             Button("解除绑定", role: .destructive) { model.manageAdapters(.forget) }
+        }
+    }
+
+    private var demoNavigationSection: some View {
+        Section {
+            Toggle("模拟导航", isOn: Binding(
+                get: { @MainActor @Sendable [model] in model.demoNavigation },
+                set: { @MainActor @Sendable [model] enabled in model.setDemoNavigation(enabled) }
+            ))
+            if model.demoNavigation {
+                Button("从起点重播路线") { model.restartDemoRoute() }
+            }
+        } header: {
+            Text("模拟导航")
+        } footer: {
+            Text("合成路线按模拟车速推进，依次演示右转、靠左、左转、掉头、环岛、直行和靠右，带车道、路段限速和测速点。模拟车速超过测速限值时，HUD 车速闪红。不调用高德，不使用定位。")
         }
     }
 

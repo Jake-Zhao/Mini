@@ -68,7 +68,6 @@ final class WindshieldHUDTests: XCTestCase {
             .init(isActive: false, hasBuiltInDisplay: true, orientation: .landscapeLeft),
             .init(isActive: true, hasBuiltInDisplay: false, orientation: .landscapeLeft),
             .init(isActive: true, hasBuiltInDisplay: true),
-            .init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait, isLive: false),
             .init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait, highBrightnessAllowed: false),
         ]
         for context in blockers {
@@ -241,11 +240,10 @@ final class WindshieldHUDTests: XCTestCase {
         }
     }
 
-    func testDemoAllowsParkingCalibrationInPortraitButCannotProject() {
+    func testLowPowerAllowsParkingCalibrationInPortraitButCannotProject() {
         let mount = WindshieldHUDMount(top: .vehicleLeft)
         var state = WindshieldHUDSession()
-        state.update(.init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait,
-                           isLive: false, highBrightnessAllowed: false))
+        state.update(.init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait, highBrightnessAllowed: false))
         XCTAssertFalse(state.enterFromCockpit(top: .vehicleLeft, calibration: .init(mount: mount, mirror: .horizontal)))
         state.openControls()
         XCTAssertTrue(state.request(.calibrate(mount)))
@@ -273,7 +271,6 @@ final class WindshieldHUDTests: XCTestCase {
             (.init(isActive: false, hasBuiltInDisplay: true, orientation: .landscapeLeft), .focus),
             (.init(isActive: true, hasBuiltInDisplay: false, orientation: .landscapeLeft), .display),
             (.init(isActive: true, hasBuiltInDisplay: true), .orientation),
-            (.init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait, isLive: false), .demo),
             (.init(isActive: true, hasBuiltInDisplay: true, orientation: .portrait, highBrightnessAllowed: false), .power),
         ]
         for (condition, reason) in cases {
@@ -342,6 +339,30 @@ final class WindshieldHUDTests: XCTestCase {
         let demo = HUDState(speedKph: 90, gear: .drive, brake: .unknown, origin: .demo)
         XCTAssertNil(WhiteBladeCameraWarning.Event(readout: .init(live: demo), guidance: point))
         XCTAssertNil(WhiteBladeCameraWarning.Event(readout: .unknown, guidance: point))
+    }
+
+    func testDemoReadoutIsMarkedAndKeepsTheLiveRangeRule() {
+        let demo = WindshieldHUDReadout(demo: 72.4, gear: .forward(6))
+        XCTAssertTrue(demo.isDemo)
+        XCTAssertEqual(demo.speedText, "72")
+        XCTAssertEqual(demo.gearText, "D6")
+        for invalid in [nil, -1, 256, .nan] as [Double?] {
+            XCTAssertEqual(WindshieldHUDReadout(demo: invalid, gear: .unknown).speedText, "-")
+        }
+        XCTAssertFalse(WindshieldHUDReadout.unknown.isDemo)
+        XCTAssertNotEqual(WindshieldHUDReadout(demo: nil, gear: .unknown), .unknown,
+                          "An unknown DEMO readout stays labelled as DEMO")
+    }
+
+    func testCameraWarningNeverMixesLiveAndSimulatedSources() {
+        let real = WhiteBladeGuidance(cameraLimitKph: 60, cameraID: "camera-a")
+        let simulated = WhiteBladeGuidance(cameraLimitKph: 60, cameraID: "demo-0-0", simulated: true)
+        let demo = WindshieldHUDReadout(demo: 72, gear: .drive)
+        XCTAssertEqual(WhiteBladeCameraWarning.Event(readout: demo, guidance: simulated)?.limitKph, 60)
+        XCTAssertNil(WhiteBladeCameraWarning.Event(readout: demo, guidance: real))
+        XCTAssertNil(WhiteBladeCameraWarning.Event(readout: readout(speed: 72), guidance: simulated))
+        XCTAssertNotNil(WhiteBladeCameraWarning.Event(readout: readout(speed: 72), guidance: real))
+        XCTAssertNil(WhiteBladeCameraWarning.Event(readout: WindshieldHUDReadout(demo: 60, gear: .drive), guidance: simulated))
     }
 
     func testPulseHasTwoSlowPeaksAndSettlesWithoutExtinguishingInk() {

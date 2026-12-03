@@ -22,7 +22,7 @@ struct WindshieldHUDView: View {
                 let transform = WindshieldHUDTransform(mount: calibration.mount, mirror: mirror, orientation: orientation)
                 WhiteBladeCanvas(speed: readout.speedText, gear: readout.gearText, guidance: guidance,
                                  warning: reduceMotion && event != nil ? .steady : display.cameraWarning.phase(for: event),
-                                 transform: transform)
+                                 transform: transform, simulated: simulated)
             }
             // Touch coordinates and accessibility stay in normally readable interface space.
             Color.clear.ignoresSafeArea()
@@ -41,10 +41,13 @@ struct WindshieldHUDView: View {
         .persistentSystemOverlays(.hidden)
     }
 
+    /// DEMO speed and the synthetic route are labelled on the glass, never passed off as LIVE.
+    private var simulated: Bool { readout.isDemo || guidance.isSimulated }
+
     private func spokenReadout(event: WhiteBladeCameraWarning.Event?) -> Text {
         let speed = readout.speedKph.map { "车速 \($0) 公里每小时" } ?? "车速未知"
         let gear = readout.gearText == "-" ? "挡位未知" : "挡位 \(readout.gearText)"
-        var fields = [speed, gear]
+        var fields = simulated ? ["DEMO 模拟", speed, gear] : [speed, gear]
         if let maneuver = guidance.maneuver, let meters = guidance.distanceMeters {
             fields.append("\(meters) 米后\(maneuver.spokenDescription)")
         }
@@ -70,6 +73,7 @@ private struct WhiteBladeCanvas: View {
     var warning: WhiteBladeCameraWarning.Phase = .normal
     let transform: WindshieldHUDTransform
     var referenceMarks = false
+    var simulated = false
 
     var body: some View {
         GeometryReader { viewport in
@@ -77,7 +81,7 @@ private struct WhiteBladeCanvas: View {
             if scale > 0 {
                 let size = WindshieldHUDTransform.canvasSize
                 WhiteBladeArtwork(speed: speed, gear: gear, guidance: guidance, warning: warning,
-                                  referenceMarks: referenceMarks, scale: scale)
+                                  referenceMarks: referenceMarks, simulated: simulated, scale: scale)
                     .frame(width: size.width * scale, height: size.height * scale)
                     .scaleEffect(x: CGFloat(transform.mirror.scaleX), y: CGFloat(transform.mirror.scaleY))
                     .rotationEffect(.degrees(transform.clockwiseDegrees))
@@ -97,12 +101,22 @@ private struct WhiteBladeArtwork: View {
     let guidance: WhiteBladeGuidance
     let warning: WhiteBladeCameraWarning.Phase
     let referenceMarks: Bool
+    let simulated: Bool
     let scale: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             artwork
             WhiteBladeSpeedInk(speed: speed, warning: warning, scale: scale)
+            if simulated {
+                // Below the speed, clear of the chassis rails, lanes and gear.
+                Text(verbatim: "DEMO")
+                    .font(.custom(CockpitGlyphStyle.barlowCondensed.postScriptName, fixedSize: 30 * scale))
+                    .tracking(6 * scale)
+                    .foregroundStyle(WhiteBladeInk.amber)
+                    .fixedSize()
+                    .position(x: 480 * scale, y: 340 * scale)
+            }
             glyphs(gear, width: 81, height: 46)
                 .position(x: 821 * scale, y: 302 * scale)
             if let limit = guidance.roadLimitKph {
@@ -425,10 +439,11 @@ struct WindshieldHUDSettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if !isLive {
-                    Text("DEMO 可做停车校准。实车投射仅在 LIVE 可用。")
+                    Text("DEMO 投射显示模拟车速、挡位和模拟导航，画面下方标注 DEMO。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                } else if !state.context.highBrightnessAllowed {
+                }
+                if !state.context.highBrightnessAllowed {
                     Text(WindshieldHUDSession.Pause.power.message)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -436,7 +451,7 @@ struct WindshieldHUDSettingsView: View {
             } header: {
                 Text("停车校准")
             } footer: {
-                Text("保存后，在 LIVE 驾驶舱单击画面进入前挡 HUD。投射中单击返回，双击任一画面打开驾驶舱设置首页。")
+                Text("保存后，在驾驶舱单击画面进入前挡 HUD。投射中单击返回，双击任一画面打开驾驶舱设置首页。")
             }
         }
         .navigationTitle("前挡反射 HUD")
@@ -470,7 +485,6 @@ private extension WindshieldHUDSession.Pause {
         case .controls: return "高亮已退出。请在停车时重新确认摆向。"
         case .display: return "前挡 HUD 只支持 iPhone 内建主屏。"
         case .orientation: return "暂时无法确定系统界面方向。请在停车时重试。"
-        case .demo: return "DEMO 可校准。实车投射仅在 LIVE 可用。"
         case .power: return "设备处于低电量模式或受到温控限制。请使用直读驾驶舱。"
         }
     }

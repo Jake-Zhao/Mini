@@ -23,10 +23,13 @@ public struct WhiteBladeGuidance: Equatable, Sendable {
     public let cameraLimitKph: Int?
     /// An opaque event identity scoped to the current route. Not a location or provider POI ID.
     public let cameraID: String?
+    /// DEMO's synthetic route. It may pair only with a DEMO readout.
+    public let isSimulated: Bool
 
     public init(maneuver: WhiteBladeManeuver? = nil, distanceMeters: Int? = nil,
                 lanes: [WhiteBladeLane] = [], roadLimitKph: Int? = nil,
-                cameraLimitKph: Int? = nil, cameraID: String? = nil) {
+                cameraLimitKph: Int? = nil, cameraID: String? = nil, simulated: Bool = false) {
+        isSimulated = simulated
         let distance = distanceMeters.flatMap { $0 >= 0 ? $0 : nil }
         self.maneuver = distance == nil ? nil : maneuver
         self.distanceMeters = maneuver == nil ? nil : distance

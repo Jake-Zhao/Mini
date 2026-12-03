@@ -33,7 +33,7 @@ struct CockpitView: View {
 
     var body: some View {
         drivingFace
-            .windshieldHUDDisplay(display, readout: model.reflectedReadout, guidance: navigation.guidance)
+            .windshieldHUDDisplay(display, readout: model.reflectedReadout, guidance: guidance)
             .background { CockpitWindowProbe(display: display).frame(width: 0, height: 0) }
             .statusBarHidden(true)
             .onChange(of: scenePhase, initial: true) { _, phase in
@@ -42,12 +42,12 @@ struct CockpitView: View {
                 navigation.update(active: phase == .active, live: model.liveEnabled)
             }
             .onChange(of: model.liveEnabled, initial: true) { _, live in
-                display.setLive(live)
                 navigation.update(active: scenePhase == .active, live: live)
             }
             .sheet(isPresented: $settingsPresented, onDismiss: {
                 display.dismissControls()
                 navigation.setControlsVisible(false)
+                model.setControlsOpen(false)
             }) {
                 CockpitSettingsView(model: model, media: media, display: display, glyphStyle: $style,
                                     path: $settingsPath, requestHUD: requestHUD,
@@ -55,6 +55,12 @@ struct CockpitView: View {
                     .environmentObject(navigation)
             }
             .preferredColorScheme(.dark)
+    }
+
+    /// Real navigation runs only in LIVE and DEMO's synthetic route only in DEMO,
+    /// so the HUD never pairs one source's speed with the other's camera.
+    private var guidance: WhiteBladeGuidance {
+        model.liveEnabled ? navigation.guidance : model.demoGuidance
     }
 
     @ViewBuilder private var drivingFace: some View {
@@ -76,9 +82,9 @@ struct CockpitView: View {
                 Color.black.ignoresSafeArea()
             }
         case .projection(let calibration):
-            if scenePhase == .active && model.liveEnabled {
+            if scenePhase == .active {
                 WindshieldHUDView(readout: model.reflectedReadout, style: .barlowCondensed, mirror: calibration.mirror,
-                                  guidance: navigation.guidance, openControls: { openSettings() }, exit: display.exitHUD)
+                                  guidance: guidance, openControls: { openSettings() }, exit: display.exitHUD)
             } else {
                 Color.black.ignoresSafeArea()
             }
@@ -102,15 +108,16 @@ struct CockpitView: View {
     }
 
     private var hudShortcut: (@MainActor @Sendable () -> Void)? {
-        guard scenePhase == .active, model.liveEnabled,
+        guard scenePhase == .active,
               display.cockpitProjectionAvailable || display.cockpitNeedsCalibration else { return nil }
-        return { [display, model] in display.enterHUDFromCockpit(isLive: model.liveEnabled) }
+        return { [display] in display.enterHUDFromCockpit() }
     }
 
     private func openSettings(_ path: [CockpitSettingsRoute] = []) {
         guard !settingsPresented, !display.session.controlsOpen else { return }
         settingsPath = path
         navigation.setControlsVisible(true)
+        model.setControlsOpen(true)
         display.openControls()
         settingsPresented = true
     }
@@ -118,7 +125,6 @@ struct CockpitView: View {
     private func openHUDSettings() { openSettings([.windshieldHUD]) }
 
     private func requestHUD(_ request: WindshieldHUDSession.Request) {
-        display.setLive(model.liveEnabled)
         if display.request(request) { settingsPresented = false }
     }
 }
